@@ -74,53 +74,37 @@ void Class_Engine::Initialize_UI_Options()
 	Checkbox_UseWSE2Effect->onCheck([this, ComboBox_EffectShaderModel] { Options.insert_or_assign("bUseWSE2Effect", "true"); ComboBox_EffectShaderModel->setEnabled(true); });
 	Checkbox_UseWSE2Effect->onUncheck([this, ComboBox_EffectShaderModel] { Options.insert_or_assign("bUseWSE2Effect", "false"); ComboBox_EffectShaderModel->setEnabled(false); });
 
-	tgui::Label::Ptr Label_OcclusionFilter = tgui::Label::create(" ");
-	Label_OcclusionFilter->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Left);
-	Label_OcclusionFilter->setOrigin(0, 0.5);
-	Label_OcclusionFilter->setPosition("8%", "51%");
-	Panel_Options->add(Label_OcclusionFilter, "Label_OcclusionFilter");
+	tgui::Label::Ptr Label_RenderBackend = tgui::Label::create(" ");
+	Label_RenderBackend->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Left);
+	Label_RenderBackend->setOrigin(0, 0.5);
+	Label_RenderBackend->setPosition("8%", "51%");
+	Panel_Options->add(Label_RenderBackend, "Label_RenderBackend");
 
-	tgui::CheckBox::Ptr Checkbox_OcclusionFilter = tgui::CheckBox::create();
-	Checkbox_OcclusionFilter->setOrigin(0.5, 0.5);
-	Checkbox_OcclusionFilter->setPosition("85%", "51%");
-	Checkbox_OcclusionFilter->onCheck([this] { Options.insert_or_assign("bOcclusionFilter", "true"); });
-	Checkbox_OcclusionFilter->onUncheck([this] { Options.insert_or_assign("bOcclusionFilter", "false"); });
-	Panel_Options->add(Checkbox_OcclusionFilter, "Checkbox_OcclusionFilter");
-
-	tgui::Label::Ptr Label_HrtfFilter = tgui::Label::create(" ");
-	Label_HrtfFilter->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Left);
-	Label_HrtfFilter->setOrigin(0, 0.5);
-	Label_HrtfFilter->setPosition("8%", "57%");
-	Panel_Options->add(Label_HrtfFilter, "Label_HrtfFilter");
-
-	tgui::CheckBox::Ptr Checkbox_HrtfFilter = tgui::CheckBox::create();
-	Checkbox_HrtfFilter->setOrigin(0.5, 0.5);
-	Checkbox_HrtfFilter->setPosition("85%", "57%");
-	Checkbox_HrtfFilter->onCheck([this] { Options.insert_or_assign("bHrtfFilter", "true"); });
-	Checkbox_HrtfFilter->onUncheck([this] { Options.insert_or_assign("bHrtfFilter", "false"); });
-	Panel_Options->add(Checkbox_HrtfFilter, "Checkbox_HrtfFilter");
-
-	tgui::Label::Ptr Label_DistanceFilter = tgui::Label::create(" ");
-	Label_DistanceFilter->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Left);
-	Label_DistanceFilter->setOrigin(0, 0.5);
-	Label_DistanceFilter->setPosition("8%", "63%");
-	Panel_Options->add(Label_DistanceFilter, "Label_DistanceFilter");
-
-	tgui::CheckBox::Ptr Checkbox_DistanceFilter = tgui::CheckBox::create();
-	Checkbox_DistanceFilter->setOrigin(0.5, 0.5);
-	Checkbox_DistanceFilter->setPosition("85%", "63%");
-	Checkbox_DistanceFilter->onCheck([this] { Options.insert_or_assign("bDistanceFilter", "true"); });
-	Checkbox_DistanceFilter->onUncheck([this] { Options.insert_or_assign("bDistanceFilter", "false"); });
-	Panel_Options->add(Checkbox_DistanceFilter, "Checkbox_DistanceFilter");
+	// The item id is iRenderBackend in rgl_config.ini: 0 whatever Windows loads (the system Direct3D, or a
+	// d3d9.dll in the game folder such as ReShade), 1 lets the engine pick by the card, 2 and 3 name a DXVK.
+	// The engine reads it once, at start, so a change applies to the next launch.
+	tgui::ComboBox::Ptr ComboBox_RenderBackend = tgui::ComboBox::create();
+	ComboBox_RenderBackend->setOrigin(1, 0.5);
+	ComboBox_RenderBackend->setPosition("85%", "51%");
+	ComboBox_RenderBackend->setSize("24%", "4%");
+	ComboBox_RenderBackend->addItem(" ", "0");
+	ComboBox_RenderBackend->addItem(" ", "1");
+	ComboBox_RenderBackend->addItem("DXVK 2", "2");
+	ComboBox_RenderBackend->addItem("DXVK 3", "3");
+	ComboBox_RenderBackend->onItemSelect([this](const tgui::String&, const tgui::String& Id) { Options.insert_or_assign("iRenderBackend", Id.toStdString()); });
+	ComboBox_RenderBackend->setChangeItemOnScroll(true);
+	ComboBox_RenderBackend->getRenderer()->setBorders(0);
+	ComboBox_RenderBackend->getRenderer()->setPadding({ Scaled(5), 0, 0, 0 });
+	Panel_Options->add(ComboBox_RenderBackend, "ComboBox_RenderBackend");
 
 	tgui::Label::Ptr Label_Sound = tgui::Label::create(" ");
 	Label_Sound->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Left);
 	Label_Sound->setOrigin(0, 0.5);
-	Label_Sound->setPosition("8%", "74%");
+	Label_Sound->setPosition("8%", "57%");
 
 	tgui::CheckBox::Ptr Checkbox_Sound = tgui::CheckBox::create();
 	Checkbox_Sound->setOrigin(0.5, 0.5);
-	Checkbox_Sound->setPosition("85%", "74%");
+	Checkbox_Sound->setPosition("85%", "57%");
 	Checkbox_Sound->onCheck([this] { Options.insert_or_assign("bSound", "false"); });
 	Checkbox_Sound->onUncheck([this] { Options.insert_or_assign("bSound", "true"); });
 
@@ -128,11 +112,11 @@ void Class_Engine::Initialize_UI_Options()
 	Label_Music->setTextSize(Scaled(15));
 	Label_Music->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Left);
 	Label_Music->setOrigin(0, 0.5);
-	Label_Music->setPosition("8%", "80%");
+	Label_Music->setPosition("8%", "63%");
 
 	tgui::CheckBox::Ptr Checkbox_Music = tgui::CheckBox::create();
 	Checkbox_Music->setOrigin(0.5, 0.5);
-	Checkbox_Music->setPosition("85%", "80%");
+	Checkbox_Music->setPosition("85%", "63%");
 	Checkbox_Music->onCheck([this] { Options.insert_or_assign("bMusic", "false"); });
 	Checkbox_Music->onUncheck([this] { Options.insert_or_assign("bMusic", "true"); });
 

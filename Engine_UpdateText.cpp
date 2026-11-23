@@ -13,9 +13,6 @@ void Class_Engine::UpdateText()
 	tgui::Label::Ptr Label_Update = GUI_Main.get<tgui::Label>("Label_Update");
 	tgui::ComboBox::Ptr ComboBoxModule = GUI_Main.get<tgui::ComboBox>("ComboBoxModule");
 	tgui::Label::Ptr Label_WSE2Version = GUI_Main.get<tgui::Label>("Label_WSE2Version");
-	tgui::Label::Ptr Label_OcclusionFilter = GUI_Options.get<tgui::Label>("Label_OcclusionFilter");
-	tgui::Label::Ptr Label_DistanceFilter = GUI_Options.get<tgui::Label>("Label_DistanceFilter");
-	tgui::Label::Ptr Label_HrtfFilter = GUI_Options.get<tgui::Label>("Label_HrtfFilter");
 	tgui::Label::Ptr Label_Options = GUI_Options.get<tgui::Label>("Label_Options");
 	tgui::Label::Ptr Label_Sound = GUI_Options.get<tgui::Label>("Label_Sound");
 	tgui::Label::Ptr Label_Music = GUI_Options.get<tgui::Label>("Label_Music");
@@ -24,6 +21,8 @@ void Class_Engine::UpdateText()
 	tgui::Label::Ptr Label_UseWSE2Effect = GUI_Options.get<tgui::Label>("Label_UseWSE2Effect");
 	tgui::Label::Ptr Label_EffectShaderModel = GUI_Options.get<tgui::Label>("Label_EffectShaderModel");
 	tgui::ComboBox::Ptr ComboBox_EffectShaderModel = GUI_Options.get<tgui::ComboBox>("ComboBox_EffectShaderModel");
+	tgui::Label::Ptr Label_RenderBackend = GUI_Options.get<tgui::Label>("Label_RenderBackend");
+	tgui::ComboBox::Ptr ComboBox_RenderBackend = GUI_Options.get<tgui::ComboBox>("ComboBox_RenderBackend");
 	tgui::Button::Ptr Button_Save = GUI_Options.get<tgui::Button>("Button_Save");
 	tgui::Button::Ptr Button_Cancel = GUI_Options.get<tgui::Button>("Button_Cancel");
 	tgui::ComboBox::Ptr ComboBox_Languages = GUI_Options.get<tgui::ComboBox>("ComboBox_Languages");
@@ -65,9 +64,9 @@ void Class_Engine::UpdateText()
 	Label_UseWSE2Effect->setText(GetLocalizedTextEntry("ui_use_wse2_effect"));
 	Label_EffectShaderModel->setText(GetLocalizedTextEntry("ui_effect_shader_model"));
 	ComboBox_EffectShaderModel->changeItemById("0", GetLocalizedTextEntry("ui_effect_shader_model_auto"));
-	Label_OcclusionFilter->setText(GetLocalizedTextEntry("ui_sound_occlusion_filter"));
-	Label_HrtfFilter->setText(GetLocalizedTextEntry("ui_sound_hrtf_filter"));
-	Label_DistanceFilter->setText(GetLocalizedTextEntry("ui_sound_distance_filter"));
+	Label_RenderBackend->setText(GetLocalizedTextEntry("ui_render_backend"));
+	ComboBox_RenderBackend->changeItemById("0", GetLocalizedTextEntry("ui_render_backend_system"));
+	ComboBox_RenderBackend->changeItemById("1", GetLocalizedTextEntry("ui_render_backend_auto"));
 
 	{
 		std::lock_guard<std::mutex> Lock(UpdateThread_Mutex);
@@ -83,9 +82,6 @@ void Class_Engine::UpdateText()
 	Label_CurrentModule->setTextSize(static_cast<unsigned int>(DefaultTextSize));
 	Label_Sound->setTextSize(static_cast<unsigned int>(DefaultTextSize * 0.9));
 	Label_Music->setTextSize(static_cast<unsigned int>(DefaultTextSize * 0.9));
-	Label_HrtfFilter->setTextSize(static_cast<unsigned int>(DefaultTextSize * 0.9));
-	Label_DistanceFilter->setTextSize(static_cast<unsigned int>(DefaultTextSize * 0.9));
-	Label_OcclusionFilter->setTextSize(static_cast<unsigned int>(DefaultTextSize * 0.9));
 	Label_Language->setTextSize(static_cast<unsigned int>(DefaultTextSize * 0.9));
 	Button_Save->setTextSize(static_cast<unsigned int>(DefaultTextSize * 0.92));
 	Button_Cancel->setTextSize(static_cast<unsigned int>(DefaultTextSize * 0.92));
@@ -96,6 +92,8 @@ void Class_Engine::UpdateText()
 	Label_UseWSE2Effect->setTextSize(static_cast<unsigned int>(DefaultTextSize * 0.9));
 	Label_EffectShaderModel->setTextSize(static_cast<unsigned int>(DefaultTextSize * 0.9));
 	ComboBox_EffectShaderModel->setTextSize(static_cast<unsigned int>(DefaultTextSize * 0.8));
+	Label_RenderBackend->setTextSize(static_cast<unsigned int>(DefaultTextSize * 0.9));
+	ComboBox_RenderBackend->setTextSize(static_cast<unsigned int>(DefaultTextSize * 0.8));
 	Label_Update->setTextSize(Scaled(12));
 
 	// These four always pin their own font, so they need the CJK one too when it is in use.

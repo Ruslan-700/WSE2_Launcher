@@ -19,21 +19,16 @@ bool Class_Engine::UpdateOptions()
 		const std::map<std::string, std::string> FileOptions = Options;
 
 		tgui::CheckBox::Ptr Checkbox_OnDemandTextures = GUI_Options.get<tgui::CheckBox>("Checkbox_OnDemandTextures");
-		tgui::CheckBox::Ptr Checkbox_OcclusionFilter = GUI_Options.get<tgui::CheckBox>("Checkbox_OcclusionFilter");
-		tgui::CheckBox::Ptr Checkbox_HrtfFilter = GUI_Options.get<tgui::CheckBox>("Checkbox_HrtfFilter");
-		tgui::CheckBox::Ptr Checkbox_DistanceFilter = GUI_Options.get<tgui::CheckBox>("Checkbox_DistanceFilter");
 		tgui::CheckBox::Ptr Checkbox_Sound = GUI_Options.get<tgui::CheckBox>("Checkbox_Sound");
 		tgui::CheckBox::Ptr Checkbox_Music = GUI_Options.get<tgui::CheckBox>("Checkbox_Music");
 		tgui::CheckBox::Ptr Checkbox_UseWSE2Effect = GUI_Options.get<tgui::CheckBox>("Checkbox_UseWSE2Effect");
 		tgui::ComboBox::Ptr ComboBox_EffectShaderModel = GUI_Options.get<tgui::ComboBox>("ComboBox_EffectShaderModel");
+		tgui::ComboBox::Ptr ComboBox_RenderBackend = GUI_Options.get<tgui::ComboBox>("ComboBox_RenderBackend");
 		auto getOpt = [&](const std::string& key) -> std::string {
 			auto it = Options.find(key);
 			return it != Options.end() ? it->second : "";
 		};
 		Checkbox_OnDemandTextures->setChecked(getOpt("bOnDemandTextures") == "true");
-		Checkbox_OcclusionFilter->setChecked(getOpt("bOcclusionFilter") == "true");
-		Checkbox_HrtfFilter->setChecked(getOpt("bHrtfFilter") == "true");
-		Checkbox_DistanceFilter->setChecked(getOpt("bDistanceFilter") == "true");
 		Checkbox_Sound->setChecked(getOpt("bSound") == "false");
 		Checkbox_Music->setChecked(getOpt("bMusic") == "false");
 		// A config without these keys predates them; show the engine's defaults: effect on, shader model 0 (auto).
@@ -42,6 +37,11 @@ bool Class_Engine::UpdateOptions()
 		if (EffectShaderModel.empty()) EffectShaderModel = "0";
 		if (!ComboBox_EffectShaderModel->containsId(EffectShaderModel)) ComboBox_EffectShaderModel->addItem(EffectShaderModel, EffectShaderModel);
 		ComboBox_EffectShaderModel->setSelectedItemById(EffectShaderModel);
+		// The engine's default is 0, whatever Windows loads; a value this launcher does not know shows as itself.
+		std::string RenderBackend = getOpt("iRenderBackend");
+		if (RenderBackend.empty()) RenderBackend = "0";
+		if (!ComboBox_RenderBackend->containsId(RenderBackend)) ComboBox_RenderBackend->addItem(RenderBackend, RenderBackend);
+		ComboBox_RenderBackend->setSelectedItemById(RenderBackend);
 
 		// Setting the widgets above runs their handlers, which write into Options; undo that,
 		// so only what the user changes is saved, and a key the file lacks is not added by merely showing it.

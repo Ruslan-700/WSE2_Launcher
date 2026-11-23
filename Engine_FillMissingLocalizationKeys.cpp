@@ -19,6 +19,9 @@ void Class_Engine::FillMissingLocalizationKeys()
 		LocalizedText.insert(std::pair("ui_use_wse2_effect", u8"Использовать эффект WSE2:"));
 		LocalizedText.insert(std::pair("ui_effect_shader_model", u8"Модель шейдеров эффекта:"));
 		LocalizedText.insert(std::pair("ui_effect_shader_model_auto", u8"Авто"));
+		LocalizedText.insert(std::pair("ui_render_backend", u8"Бэкенд рендера:"));
+		LocalizedText.insert(std::pair("ui_render_backend_system", u8"Системный"));
+		LocalizedText.insert(std::pair("ui_render_backend_auto", u8"Авто"));
 		LocalizedText.insert(std::pair("ui_update_wse2", u8"Обновить WSE2"));
 		LocalizedText.insert(std::pair("ui_install_wse2", u8"Установить WSE2"));
 		LocalizedText.insert(std::pair("ui_version_is_up_to_date", u8"У вас последняя версия WSE2."));
@@ -49,6 +52,9 @@ void Class_Engine::FillMissingLocalizationKeys()
 		LocalizedText.insert(std::pair("ui_language", u8"Sprache:"));
 		LocalizedText.insert(std::pair("ui_current_module", u8"Aktuelles Mod:"));
 		LocalizedText.insert(std::pair("ui_ondemand_textures", u8"Texturen nach Bedarf laden:"));
+		LocalizedText.insert(std::pair("ui_render_backend", u8"Render-Backend:"));
+		LocalizedText.insert(std::pair("ui_render_backend_system", u8"System"));
+		LocalizedText.insert(std::pair("ui_render_backend_auto", u8"Auto"));
 		LocalizedText.insert(std::pair("ui_update_wse2", u8"Aktualisieren WSE2"));
 		LocalizedText.insert(std::pair("ui_install_wse2", u8"WSE2 installieren"));
 		LocalizedText.insert(std::pair("ui_version_is_up_to_date", u8"Die WSE2-Version ist auf dem neuesten Stand."));
@@ -79,6 +85,9 @@ void Class_Engine::FillMissingLocalizationKeys()
 		LocalizedText.insert(std::pair("ui_language", u8"Langue :"));
 		LocalizedText.insert(std::pair("ui_current_module", u8"Mod actuel :"));
 		LocalizedText.insert(std::pair("ui_ondemand_textures", u8"Charger les textures а la demande :"));
+		LocalizedText.insert(std::pair("ui_render_backend", u8"Backend de rendu :"));
+		LocalizedText.insert(std::pair("ui_render_backend_system", u8"Système"));
+		LocalizedText.insert(std::pair("ui_render_backend_auto", u8"Auto"));
 		LocalizedText.insert(std::pair("ui_update_wse2", u8"Mettre a jour WSE2"));
 		LocalizedText.insert(std::pair("ui_install_wse2", u8"Installer WSE2"));
 		LocalizedText.insert(std::pair("ui_version_is_up_to_date", u8"Vous avez la dernière version de WSE2."));
@@ -109,6 +118,9 @@ void Class_Engine::FillMissingLocalizationKeys()
 		LocalizedText.insert(std::pair("ui_language", u8"Jazyk:"));
 		LocalizedText.insert(std::pair("ui_current_module", u8"Aktuální mod:"));
 		LocalizedText.insert(std::pair("ui_ondemand_textures", u8"Načíst textury na požádání:"));		
+		LocalizedText.insert(std::pair("ui_render_backend", u8"Backend vykreslování:"));
+		LocalizedText.insert(std::pair("ui_render_backend_system", u8"Systémový"));
+		LocalizedText.insert(std::pair("ui_render_backend_auto", u8"Automaticky"));
 		LocalizedText.insert(std::pair("ui_update_wse2", u8"Aktualizace WSE2"));
 		LocalizedText.insert(std::pair("ui_install_wse2", u8"Instalovat WSE2"));
 		LocalizedText.insert(std::pair("ui_version_is_up_to_date", u8"Vaše aktuální verze WSE2 je aktuální."));
@@ -139,6 +151,9 @@ void Class_Engine::FillMissingLocalizationKeys()
 		LocalizedText.insert(std::pair("ui_language", u8"Nyelv:"));
 		LocalizedText.insert(std::pair("ui_current_module", u8"Jelenlegi mod:"));
 		LocalizedText.insert(std::pair("ui_ondemand_textures", u8"Textúrák kívánság szerinti betöltése:"));
+		LocalizedText.insert(std::pair("ui_render_backend", u8"Renderelési háttérrendszer:"));
+		LocalizedText.insert(std::pair("ui_render_backend_system", u8"Rendszer"));
+		LocalizedText.insert(std::pair("ui_render_backend_auto", u8"Automatikus"));
 		LocalizedText.insert(std::pair("ui_update_wse2", u8"WSE2 frissítése"));
 		LocalizedText.insert(std::pair("ui_install_wse2", u8"WSE2 telepítése"));
 		LocalizedText.insert(std::pair("ui_version_is_up_to_date", u8"A jelenlegi WSE2 verziód naprakész."));
@@ -169,6 +184,9 @@ void Class_Engine::FillMissingLocalizationKeys()
 		LocalizedText.insert(std::pair("ui_language", u8"El Idioma:"));
 		LocalizedText.insert(std::pair("ui_current_module", u8"Mód actual:"));
 		LocalizedText.insert(std::pair("ui_ondemand_textures", u8"Cargar texturas sobre demanda:"));
+		LocalizedText.insert(std::pair("ui_render_backend", u8"Backend de renderizado:"));
+		LocalizedText.insert(std::pair("ui_render_backend_system", u8"Sistema"));
+		LocalizedText.insert(std::pair("ui_render_backend_auto", u8"Automático"));
 		LocalizedText.insert(std::pair("ui_update_wse2", u8"Actualizar WSE2"));
 		LocalizedText.insert(std::pair("ui_install_wse2", u8"Instalar WSE2"));
 		LocalizedText.insert(std::pair("ui_version_is_up_to_date", u8"Tu versión WSE2 está actualizada."));
@@ -199,6 +217,9 @@ void Class_Engine::FillMissingLocalizationKeys()
 		LocalizedText.insert(std::pair("ui_language", u8"Dil:"));
 		LocalizedText.insert(std::pair("ui_current_module", u8"Mevcut mod:"));
 		LocalizedText.insert(std::pair("ui_ondemand_textures", u8"Dokuları ihtiyaç halinde yükle:"));
+		LocalizedText.insert(std::pair("ui_render_backend", u8"İşleme arka ucu:"));
+		LocalizedText.insert(std::pair("ui_render_backend_system", u8"Sistem"));
+		LocalizedText.insert(std::pair("ui_render_backend_auto", u8"Otomatik"));
 		LocalizedText.insert(std::pair("ui_update_wse2", u8"WSE2'yi güncelle"));
 		LocalizedText.insert(std::pair("ui_install_wse2", u8"WSE2'yi kur"));
 		LocalizedText.insert(std::pair("ui_version_is_up_to_date", u8"WSE2 sürümü güncel."));
@@ -229,6 +250,9 @@ void Class_Engine::FillMissingLocalizationKeys()
 		LocalizedText.insert(std::pair("ui_language", u8"Język"));
 		LocalizedText.insert(std::pair("ui_current_module", u8"Aktualny moduł:"));
 		LocalizedText.insert(std::pair("ui_ondemand_textures", u8"Wczytaj tekstury na żądanie:"));
+		LocalizedText.insert(std::pair("ui_render_backend", u8"Backend renderowania:"));
+		LocalizedText.insert(std::pair("ui_render_backend_system", u8"Systemowy"));
+		LocalizedText.insert(std::pair("ui_render_backend_auto", u8"Automatycznie"));
 		LocalizedText.insert(std::pair("ui_update_wse2", u8"Aktualizuj WSE2"));
 		LocalizedText.insert(std::pair("ui_install_wse2", u8"Zainstaluj WSE2"));
 		LocalizedText.insert(std::pair("ui_version_is_up_to_date", u8"WSE2 jest aktualna."));
@@ -259,6 +283,9 @@ void Class_Engine::FillMissingLocalizationKeys()
 		LocalizedText.insert(std::pair("ui_language", u8"语言："));
 		LocalizedText.insert(std::pair("ui_current_module", u8"当前模组："));
 		LocalizedText.insert(std::pair("ui_ondemand_textures", u8"在需要时再载入纹理："));
+		LocalizedText.insert(std::pair("ui_render_backend", u8"渲染后端："));
+		LocalizedText.insert(std::pair("ui_render_backend_system", u8"系统"));
+		LocalizedText.insert(std::pair("ui_render_backend_auto", u8"自动"));
 		LocalizedText.insert(std::pair("ui_update_wse2", u8"更新 WSE2"));
 		LocalizedText.insert(std::pair("ui_install_wse2", u8"安装 WSE2"));
 		LocalizedText.insert(std::pair("ui_version_is_up_to_date", u8"您的 WSE2 已是最新版本。"));
@@ -289,6 +316,9 @@ void Class_Engine::FillMissingLocalizationKeys()
 		LocalizedText.insert(std::pair("ui_language", u8"語言："));
 		LocalizedText.insert(std::pair("ui_current_module", u8"目前模組："));
 		LocalizedText.insert(std::pair("ui_ondemand_textures", u8"在需要時再載入紋理："));
+		LocalizedText.insert(std::pair("ui_render_backend", u8"渲染後端："));
+		LocalizedText.insert(std::pair("ui_render_backend_system", u8"系統"));
+		LocalizedText.insert(std::pair("ui_render_backend_auto", u8"自動"));
 		LocalizedText.insert(std::pair("ui_update_wse2", u8"更新 WSE2"));
 		LocalizedText.insert(std::pair("ui_install_wse2", u8"安裝 WSE2"));
 		LocalizedText.insert(std::pair("ui_version_is_up_to_date", u8"您的 WSE2 已是最新版本。"));
@@ -331,6 +361,9 @@ void Class_Engine::FillMissingLocalizationKeys()
 	LocalizedText.insert(std::pair("ui_use_wse2_effect", u8"Use WSE2 effect:"));
 	LocalizedText.insert(std::pair("ui_effect_shader_model", u8"Effect shader model:"));
 	LocalizedText.insert(std::pair("ui_effect_shader_model_auto", u8"Auto"));
+	LocalizedText.insert(std::pair("ui_render_backend", u8"Render backend:"));
+	LocalizedText.insert(std::pair("ui_render_backend_system", u8"System"));
+	LocalizedText.insert(std::pair("ui_render_backend_auto", u8"Auto"));
 	LocalizedText.insert(std::pair("ui_update_wse2", u8"Update WSE2"));
 	LocalizedText.insert(std::pair("ui_install_wse2", u8"Install WSE2"));
 	LocalizedText.insert(std::pair("ui_version_is_up_to_date", u8"Your current WSE2 version is up-to-date."));
@@ -346,7 +379,4 @@ void Class_Engine::FillMissingLocalizationKeys()
 	LocalizedText.insert(std::pair("ui_save", u8"Save"));
 	LocalizedText.insert(std::pair("ui_cancel", u8"Cancel"));
 	LocalizedText.insert(std::pair("ui_exit", u8"Exit"));
-	LocalizedText.insert(std::pair("ui_sound_occlusion_filter", u8"Occlusion Low-Pass Filter"));
-	LocalizedText.insert(std::pair("ui_sound_hrtf_filter", u8"HRTF Low-Pass Filter"));
-	LocalizedText.insert(std::pair("ui_sound_distance_filter", u8"Distance Low/High-Pass Filter"));
 }
