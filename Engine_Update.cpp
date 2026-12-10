@@ -5,6 +5,70 @@
 
 namespace
 {
+	// Every request goes through these in order; an empty prefix is the direct connection.
+	// Two lists because only some mirrors forward the API: the others serve files only.
+	std::vector<std::wstring> ApiMirrors()
+	{
+		return std::vector<std::wstring> UPDATE_API_MIRRORS;
+	}
+
+	std::vector<std::wstring> DownloadMirrors()
+	{
+		return std::vector<std::wstring> UPDATE_DOWNLOAD_MIRRORS;
+	}
+
+	// A quarter megabyte tells the mirrors apart without weighing on an install, and a
+	// source that cannot manage that much is not worth waiting for.
+	const uint64_t ProbeBytes = 256 * 1024;
+	const int ProbeTimeoutMs = 4000;
+	// The version answer is a few kilobytes; the short timeout keeps a dead mirror cheap.
+	const int CheckTimeoutMs = 5000;
+
+	// Ranks the download mirrors by the rate they actually deliver and reports the fastest.
+	// False when nothing answered, which the caller treats as "the network is gone".
+	bool PickFastestMirror(const std::wstring& ArchiveUrl, std::wstring& OutMirror)
+	{
+		// Every source is measured at once: a dead one costs the sampling timeout once
+		// instead of once per source, so the wait is bounded by the slowest sample rather
+		// than by the length of the list. See docs/adr/0002-concurrent-mirror-probing.md.
+		struct Measurement { bool Answered = false; double BytesPerSecond = 0.0; };
+
+		std::vector<std::wstring> Prefixes = DownloadMirrors();
+		std::vector<std::future<Measurement>> Pending;
+		Pending.reserve(Prefixes.size());
+		for (const std::wstring& Prefix : Prefixes) {
+			Pending.push_back(std::async(std::launch::async, [&ArchiveUrl, Prefix]() {
+				Measurement Result;
+				Http::ProbeResult Measured;
+				std::string Error;
+				if (!Http::Probe(Prefix + ArchiveUrl, ProbeBytes, ProbeTimeoutMs, Measured, Error)) return Result;
+				// A mirror that answers with a block page is fast and useless; only the real
+				// archive counts, which starts with a zip or executable signature.
+				const bool LooksLikeArchive = Measured.HeadBytes >= 4
+					&& ((Measured.Head[0] == 'P' && Measured.Head[1] == 'K') || (Measured.Head[0] == 'M' && Measured.Head[1] == 'Z'));
+				if (!LooksLikeArchive) return Result;
+				Result.Answered = true;
+				Result.BytesPerSecond = Measured.BytesPerSecond;
+				return Result;
+			}));
+		}
+
+		bool AnyAnswered = false;
+		double BestRate = 0.0;
+		// get() collects every task; strictly-greater keeps the earlier source on a tie,
+		// so the same input always yields the same choice.
+		for (size_t i = 0; i < Pending.size(); i++) {
+			const Measurement Result = Pending[i].get();
+			if (!Result.Answered) continue;
+			AnyAnswered = true;
+			if (Result.BytesPerSecond > BestRate) {
+				BestRate = Result.BytesPerSecond;
+				OutMirror = Prefixes[i];
+			}
+		}
+		return AnyAnswered;
+	}
+
 	std::wstring Widen(const std::string& Text)
 	{
 		if (Text.empty()) return L"";
@@ -206,7 +270,16 @@ void Class_Engine::RefreshUpdateWidgets()
 void Class_Engine::CheckForUpdates()
 {
 	std::string Body, Error;
-	if (!Http::Get(UPDATE_API_URL, Body, Error)) return;
+	// api.github.com is the host that usually dies first, and the answer is small enough
+	// that only reachability matters here: the first mirror that answers properly settles
+	// the version. A mirror that answers with something else (a block page, a rate-limit
+	// notice) is passed over instead of believed.
+	for (const std::wstring& Prefix : ApiMirrors()) {
+		if (!Http::Get(Prefix + UPDATE_API_URL, Body, Error, CheckTimeoutMs)) continue;
+		if (Body.find("\"tag_name\"") != std::string::npos) break;
+		Body.clear();
+	}
+	if (Body.empty()) return;
 
 	std::string Tag = ReadJsonString(Body, "tag_name");
 	std::wstring Version = VersionFromTag(Tag);
@@ -231,13 +304,11 @@ void Class_Engine::CheckForUpdates()
 bool Class_Engine::DownloadUpdate(const std::wstring& ArchivePath)
 {
 	Current_UpdateState.store(UpdateState_Downloading);
-	SetUpdateProgressText(GetLocalizedTextEntry("ui_downloading_") + "0%");
-
 	auto StartTime = std::chrono::steady_clock::now();
 	auto LastRefresh = StartTime;
 	std::string Error;
 
-	bool Result = Http::DownloadToFile(LatestDownloadUrl, ArchivePath, [&](uint64_t Downloaded, uint64_t Total) {
+	Http::ProgressCallback Progress = [&](uint64_t Downloaded, uint64_t Total) {
 		if (Current_UpdateCommand.load() == UpdateCommand_Stop) return false;
 
 		auto Now = std::chrono::steady_clock::now();
@@ -258,8 +329,38 @@ bool Class_Engine::DownloadUpdate(const std::wstring& ArchivePath)
 		}
 		SetUpdateProgressText(Text);
 		return true;
-	}, Error);
+	};
 
+	// The archive is tens of megabytes, so which mirror serves it decides between a minute
+	// and ten. Measured once per session; a download that fails clears the choice so the
+	// next attempt measures again instead of trusting a stale ranking.
+	if (!MirrorChosen) {
+		SetUpdateProgressText(GetLocalizedTextEntry("ui_selecting_mirror"));
+		if (!PickFastestMirror(LatestDownloadUrl, PreferredMirror)) { FailUpdate(GetLocalizedTextEntry("ui_no_mirror_available")); return false; }
+		MirrorChosen = true;
+	}
+
+	SetUpdateProgressText(GetLocalizedTextEntry("ui_downloading_") + "0%");
+
+	// The measured mirror goes first and everything else follows, so a mirror that dies
+	// halfway through still leaves a way through.
+	std::vector<std::wstring> Candidates;
+	Candidates.push_back(PreferredMirror);
+	for (const std::wstring& Prefix : DownloadMirrors())
+		if (Prefix != PreferredMirror) Candidates.push_back(Prefix);
+
+	bool Result = false;
+	for (const std::wstring& Prefix : Candidates) {
+		if (Current_UpdateCommand.load() == UpdateCommand_Stop) return false;
+		// A new mirror starts the countdown again, otherwise the speed and the left-over
+		// time would be worked out from the failed attempt.
+		StartTime = std::chrono::steady_clock::now();
+		LastRefresh = StartTime;
+		if (Http::DownloadToFile(Prefix + LatestDownloadUrl, ArchivePath, Progress, Error)) { Result = true; break; }
+		if (Http::WasAborted(Error)) return false;
+	}
+
+	if (!Result) MirrorChosen = false;
 	if (!Result && !Http::WasAborted(Error)) FailUpdate(Error);
 	return Result;
 }

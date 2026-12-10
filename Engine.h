@@ -93,6 +93,10 @@ private:
 	std::wstring LatestDownloadUrl = L"";
 	bool WSE2IsInstalled = false;
 	bool LauncherWasReplaced = false;
+	// The fastest download mirror measured this session, and whether it has been measured
+	// yet. Only the order of the attempts depends on it; every mirror stays in the list.
+	std::wstring PreferredMirror = L"";
+	bool MirrorChosen = false;
 	std::string GetLanguageNameById(std::string);
 	std::string GetLocalizedTextEntry(std::string);
 	std::wstring GetLastModule();
@@ -143,3 +147,10 @@ private:
 #define UPDATE_API_URL L"https://api.github.com/repos/Ruslan-700/WSE2-Releases/releases/latest"
 #define REPLACED_FILE_SUFFIX L".wse2old"
 #define UPDATE_DOWNLOAD_URL L"https://github.com/Ruslan-700/WSE2-Releases/releases/download/"
+
+// Prefixes put in front of the GitHub address to get through from networks where it is
+// unreachable or crawling; an empty prefix is the direct connection and goes last. Two
+// lists, because the API is only carried by mirrors that forward any path: ghfast.top and
+// ghproxy.net serve files only and answer 403 to api.github.com.
+#define UPDATE_API_MIRRORS { L"https://gh-proxy.org/", L"https://gh-proxy.com/", L"" }
+#define UPDATE_DOWNLOAD_MIRRORS { L"https://gh-proxy.org/", L"https://gh-proxy.com/", L"https://ghfast.top/", L"https://ghproxy.net/", L"" }

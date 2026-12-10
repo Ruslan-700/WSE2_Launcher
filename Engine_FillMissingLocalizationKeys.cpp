@@ -28,6 +28,8 @@ void Class_Engine::FillMissingLocalizationKeys()
 		LocalizedText.insert(std::pair("ui_newer_version_available", u8"Новая версия WSE2 доступна для скачивания."));
 		LocalizedText.insert(std::pair("ui_wse2_not_installed", u8"WSE2 не установлен."));
 		LocalizedText.insert(std::pair("ui_please_wait", u8"Пожалуйста, подождите..."));
+		LocalizedText.insert(std::pair("ui_selecting_mirror", u8"Выбор самого быстрого зеркала..."));
+		LocalizedText.insert(std::pair("ui_no_mirror_available", u8"Ни одно зеркало недоступно, проверьте подключение и повторите попытку."));
 		LocalizedText.insert(std::pair("ui_downloading_", u8"Скачивание "));
 		LocalizedText.insert(std::pair("ui_extracting", u8"Распаковка"));
 		LocalizedText.insert(std::pair("ui_update_installed", u8"Обновление установлено."));
@@ -61,6 +63,8 @@ void Class_Engine::FillMissingLocalizationKeys()
 		LocalizedText.insert(std::pair("ui_newer_version_available", u8"Neuere WSE2-Version ist verfügbar."));
 		LocalizedText.insert(std::pair("ui_wse2_not_installed", u8"Sie haben WSE2 nicht installiert."));
 		LocalizedText.insert(std::pair("ui_please_wait", u8"Bitte warten..."));
+		LocalizedText.insert(std::pair("ui_selecting_mirror", u8"Schnellste Quelle wird gewählt..."));
+		LocalizedText.insert(std::pair("ui_no_mirror_available", u8"Kein Download-Server erreichbar, prüfen Sie die Verbindung und versuchen Sie es erneut."));
 		LocalizedText.insert(std::pair("ui_downloading_", u8"Heruntergeladen "));
 		LocalizedText.insert(std::pair("ui_extracting", u8"Entpacken"));
 		LocalizedText.insert(std::pair("ui_update_installed", u8"Das Update wurde installiert."));
@@ -94,6 +98,8 @@ void Class_Engine::FillMissingLocalizationKeys()
 		LocalizedText.insert(std::pair("ui_newer_version_available", u8"Une version plus récente de WSE2 est disponible."));
 		LocalizedText.insert(std::pair("ui_wse2_not_installed", u8"WSE2 n'est pas installé."));
 		LocalizedText.insert(std::pair("ui_please_wait", u8"Veuillez patienter..."));
+		LocalizedText.insert(std::pair("ui_selecting_mirror", u8"Sélection du miroir le plus rapide..."));
+		LocalizedText.insert(std::pair("ui_no_mirror_available", u8"Aucun miroir de téléchargement accessible, vérifiez votre connexion et réessayez."));
 		LocalizedText.insert(std::pair("ui_downloading_", u8"Téléchargement "));
 		LocalizedText.insert(std::pair("ui_extracting", u8"Décompression"));
 		LocalizedText.insert(std::pair("ui_update_installed", u8"La mise à jour a été installée."));
@@ -127,6 +133,8 @@ void Class_Engine::FillMissingLocalizationKeys()
 		LocalizedText.insert(std::pair("ui_newer_version_available", u8"K dispozici je novější verze WSE2."));
 		LocalizedText.insert(std::pair("ui_wse2_not_installed", u8"Nemáte nainstalovaný WSE2."));
 		LocalizedText.insert(std::pair("ui_please_wait", u8"Počkejte prosím..."));
+		LocalizedText.insert(std::pair("ui_selecting_mirror", u8"Výběr nejrychlejšího zrcadla..."));
+		LocalizedText.insert(std::pair("ui_no_mirror_available", u8"Žádné zrcadlo není dostupné, zkontrolujte připojení a zkuste to znovu."));
 		LocalizedText.insert(std::pair("ui_downloading_", u8"Stahování "));
 		LocalizedText.insert(std::pair("ui_extracting", u8"Rozbalování"));
 		LocalizedText.insert(std::pair("ui_update_installed", u8"Aktualizace byla nainstalována."));
@@ -160,6 +168,8 @@ void Class_Engine::FillMissingLocalizationKeys()
 		LocalizedText.insert(std::pair("ui_newer_version_available", u8"Újabb WSE2 verzió érhető el."));
 		LocalizedText.insert(std::pair("ui_wse2_not_installed", u8"Nincs telepítve a WSE2."));
 		LocalizedText.insert(std::pair("ui_please_wait", u8"Kérjük, várjon..."));
+		LocalizedText.insert(std::pair("ui_selecting_mirror", u8"A leggyorsabb tükör kiválasztása..."));
+		LocalizedText.insert(std::pair("ui_no_mirror_available", u8"Egyetlen letöltési tükör sem érhető el, ellenőrizze a kapcsolatot, és próbálja újra."));
 		LocalizedText.insert(std::pair("ui_downloading_", u8"Letöltés "));
 		LocalizedText.insert(std::pair("ui_extracting", u8"Kicsomagolás"));
 		LocalizedText.insert(std::pair("ui_update_installed", u8"A frissítés telepítve lett."));
@@ -193,6 +203,8 @@ void Class_Engine::FillMissingLocalizationKeys()
 		LocalizedText.insert(std::pair("ui_newer_version_available", u8"Hay una nueva versión WSE2 disponible."));
 		LocalizedText.insert(std::pair("ui_wse2_not_installed", u8"No tienes WSE2 instalado."));
 		LocalizedText.insert(std::pair("ui_please_wait", u8"Por favor espera..."));
+		LocalizedText.insert(std::pair("ui_selecting_mirror", u8"Seleccionando el espejo más rápido..."));
+		LocalizedText.insert(std::pair("ui_no_mirror_available", u8"Ningún espejo de descarga está disponible, comprueba tu conexión e inténtalo de nuevo."));
 		LocalizedText.insert(std::pair("ui_downloading_", u8"Descargando "));
 		LocalizedText.insert(std::pair("ui_extracting", u8"Descomprimiendo"));
 		LocalizedText.insert(std::pair("ui_update_installed", u8"La actualización se ha instalado."));
@@ -226,6 +238,8 @@ void Class_Engine::FillMissingLocalizationKeys()
 		LocalizedText.insert(std::pair("ui_newer_version_available", u8"Daha yeni WSE2 sürümü mevcut."));
 		LocalizedText.insert(std::pair("ui_wse2_not_installed", u8"WSE2 kurulu değil."));
 		LocalizedText.insert(std::pair("ui_please_wait", u8"Lütfen bekleyin..."));
+		LocalizedText.insert(std::pair("ui_selecting_mirror", u8"En hızlı ayna seçiliyor..."));
+		LocalizedText.insert(std::pair("ui_no_mirror_available", u8"Hiçbir indirme aynasına ulaşılamıyor, bağlantınızı kontrol edip tekrar deneyin."));
 		LocalizedText.insert(std::pair("ui_downloading_", u8"İndiriliyor "));
 		LocalizedText.insert(std::pair("ui_extracting", u8"Ayıklanıyor"));
 		LocalizedText.insert(std::pair("ui_update_installed", u8"Güncelleme kuruldu."));
@@ -259,6 +273,8 @@ void Class_Engine::FillMissingLocalizationKeys()
 		LocalizedText.insert(std::pair("ui_newer_version_available", u8"Nowsza wersja WSE2 jest dostępna."));
 		LocalizedText.insert(std::pair("ui_wse2_not_installed", u8"Nie masz zainstalowanego WSE2."));
 		LocalizedText.insert(std::pair("ui_please_wait", u8"Proszę czekać..."));
+		LocalizedText.insert(std::pair("ui_selecting_mirror", u8"Wybór najszybszego źródła..."));
+		LocalizedText.insert(std::pair("ui_no_mirror_available", u8"Żadne źródło pobierania nie jest dostępne, sprawdź połączenie i spróbuj ponownie."));
 		LocalizedText.insert(std::pair("ui_downloading_", u8"Pobieranie "));
 		LocalizedText.insert(std::pair("ui_extracting", u8"Rozpakowywanie"));
 		LocalizedText.insert(std::pair("ui_update_installed", u8"Aktualizacja została zainstalowana."));
@@ -292,6 +308,8 @@ void Class_Engine::FillMissingLocalizationKeys()
 		LocalizedText.insert(std::pair("ui_newer_version_available", u8"有新版本的 WSE2 可用。"));
 		LocalizedText.insert(std::pair("ui_wse2_not_installed", u8"您尚未安装 WSE2。"));
 		LocalizedText.insert(std::pair("ui_please_wait", u8"请稍候..."));
+		LocalizedText.insert(std::pair("ui_selecting_mirror", u8"正在优选线路..."));
+		LocalizedText.insert(std::pair("ui_no_mirror_available", u8"没有可用的下载线路，请检查网络后重试。"));
 		LocalizedText.insert(std::pair("ui_downloading_", u8"正在下载 "));
 		LocalizedText.insert(std::pair("ui_extracting", u8"正在解压"));
 		LocalizedText.insert(std::pair("ui_update_installed", u8"更新已安装。"));
@@ -325,6 +343,8 @@ void Class_Engine::FillMissingLocalizationKeys()
 		LocalizedText.insert(std::pair("ui_newer_version_available", u8"有新版本的 WSE2 可用。"));
 		LocalizedText.insert(std::pair("ui_wse2_not_installed", u8"您尚未安裝 WSE2。"));
 		LocalizedText.insert(std::pair("ui_please_wait", u8"請稍候..."));
+		LocalizedText.insert(std::pair("ui_selecting_mirror", u8"正在優選線路..."));
+		LocalizedText.insert(std::pair("ui_no_mirror_available", u8"沒有可用的下載線路，請檢查網路後重試。"));
 		LocalizedText.insert(std::pair("ui_downloading_", u8"正在下載 "));
 		LocalizedText.insert(std::pair("ui_extracting", u8"正在解壓"));
 		LocalizedText.insert(std::pair("ui_update_installed", u8"更新已安裝。"));
@@ -370,6 +390,8 @@ void Class_Engine::FillMissingLocalizationKeys()
 	LocalizedText.insert(std::pair("ui_newer_version_available", u8"Newer WSE2 version is available."));
 	LocalizedText.insert(std::pair("ui_wse2_not_installed", u8"You don't have WSE2 installed."));
 	LocalizedText.insert(std::pair("ui_please_wait", u8"Please wait..."));
+		LocalizedText.insert(std::pair("ui_selecting_mirror", u8"Selecting the fastest mirror..."));
+		LocalizedText.insert(std::pair("ui_no_mirror_available", u8"No download mirror is reachable, check your connection and try again."));
 	LocalizedText.insert(std::pair("ui_downloading_", u8"Downloading "));
 	LocalizedText.insert(std::pair("ui_extracting", u8"Unpacking"));
 	LocalizedText.insert(std::pair("ui_update_installed", u8"The update has been installed."));

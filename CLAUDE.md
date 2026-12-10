@@ -39,14 +39,15 @@ The entire application is the `Class_Engine` class, split across multiple `.cpp`
 
 - **Start.cpp** — `main()` entry point; delay-load hook redirecting `steam_api.dll` → `steam_api_wse2.dll`
 - **Engine.cpp** — `Initialize()`: reads user paths, language, localization, then sets up UI
-- **Engine_Start.cpp** — Window creation, transparency setup, main event loop
+- **Engine_Start.cpp** — `Start()`: DPI detection, window creation, transparency setup
+- **Engine_Runtime.cpp** — `Runtime()`: main loop; holds `UpdateThread_Mutex` around `Interact_Main()` and drawing
 - **Engine_Initialize_Main.cpp** — Main window UI (module selector, buttons, labels)
 - **Engine_Initialize_Options.cpp** — Options window UI
 - **Engine_Interact.cpp** — Event handlers (mouse, keyboard, window events)
 - **Engine_Buttons.cpp** — Button click handlers (Launch, Launch Dedicated, Options)
 - **Engine_Options.cpp** — Reading/writing `rgl_config.ini` settings
 - **Engine_RefreshModulesList.cpp** — Discovers game modules from filesystem
-- **Engine_Update.cpp** — Background thread that checks GitHub Releases and installs WSE2 updates
+- **Engine_Update.cpp** — Background thread that checks GitHub Releases and installs WSE2 updates, through the mirror lists in `Engine.h`
 - **Http.cpp** — Minimal HTTPS client on WinHTTP (SFML cannot do TLS)
 - **Zip.cpp** — Zip reader with its own inflate, so no compression library has to be linked
 - **Engine_UpdateText.cpp** — Applies localized text to UI elements
@@ -75,6 +76,12 @@ The `SDK/` directory is gitignored. Dependencies must be present locally to buil
 Update checking and installing run asynchronously via `std::future` + `std::mutex`. The worker thread owns `Current_UpdateState` and touches widgets only under `UpdateThread_Mutex`, which the main loop holds around event handling and drawing.
 
 The launcher updates itself: files it holds open (its own exe, `steam_api_wse2.dll`) cannot be overwritten, so they are renamed to `*.wse2old` and removed on the next start.
+
+### Update traffic
+
+GitHub is never contacted before the mirrors in `Engine.h` have been tried. `UPDATE_API_MIRRORS` holds generic pass-through proxies used for the version check; `UPDATE_DOWNLOAD_MIRRORS` adds path-whitelisted proxies that serve `releases/download` but reject the API. Both lists end with an empty prefix (`L""`), which is the direct connection.
+
+Before downloading, every download source is probed once per session (256 KB sample, 4 s timeout, at least 32 KB, head must be `PK`/`MZ`) and the fastest wins; the choice lives in memory only and is dropped when a download fails. All probes run concurrently, so the wait is bounded by one timeout rather than by the list length.
 
 ### Data storage
 
