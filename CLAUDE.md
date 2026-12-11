@@ -47,8 +47,9 @@ The entire application is the `Class_Engine` class, split across multiple `.cpp`
 - **Engine_Buttons.cpp** — Button click handlers (Launch, Launch Dedicated, Options)
 - **Engine_Options.cpp** — Reading/writing `rgl_config.ini` settings
 - **Engine_RefreshModulesList.cpp** — Discovers game modules from filesystem
-- **Engine_Update.cpp** — Background thread that checks GitHub Releases and installs WSE2 updates, through the mirror lists in `Engine.h`
+- **Engine_Update.cpp** — Background thread that checks GitHub Releases and installs WSE2 updates, through the source lists in `Engine.h`
 - **Http.cpp** — Minimal HTTPS client on WinHTTP (SFML cannot do TLS)
+- **UpdateIntegrity.cpp** — Release tag/digest parsing and streaming SHA-256, no SFML/TGUI dependency
 - **Zip.cpp** — Zip reader with its own inflate, so no compression library has to be linked
 - **Engine_UpdateText.cpp** — Applies localized text to UI elements
 - **Engine_FillMissingLocalizationKeys.cpp** — Fallback to English for missing translations
@@ -56,7 +57,7 @@ The entire application is the `Class_Engine` class, split across multiple `.cpp`
 
 ### WFaS conditional compilation
 
-`#if !defined WFAS` / `#if defined WFAS` guards throughout the codebase switch between Warband and Fire & Sword variants. This controls: Steam Workshop support (Warband only), registry keys, executable names, and the release asset name. Key defines are in `Engine.h` (lines 97-118).
+`#if !defined WFAS` / `#if defined WFAS` guards throughout the codebase switch between Warband and Fire & Sword variants. This controls: Steam Workshop support (Warband only), registry keys, executable names, and the release asset name. Key defines are in `Engine.h`.
 
 ### Embedded resources
 
@@ -79,9 +80,11 @@ The launcher updates itself: files it holds open (its own exe, `steam_api_wse2.d
 
 ### Update traffic
 
-GitHub is never contacted before the mirrors in `Engine.h` have been tried. `UPDATE_API_MIRRORS` holds generic pass-through proxies used for the version check; `UPDATE_DOWNLOAD_MIRRORS` adds path-whitelisted proxies that serve `releases/download` but reject the API. Both lists end with an empty prefix (`L""`), which is the direct connection.
+GitHub is tried first for the version check. `UPDATE_API_MIRRORS` starts with the empty prefix (the direct connection) and only falls back to the mirror entries when that request fails or times out. A mirror's `tag_name` is accepted only when it is `v` plus four single-digit components, because it becomes part of the download URL.
 
-Before downloading, every download source is probed once per session (256 KB sample, 4 s timeout, at least 32 KB, head must be `PK`/`MZ`) and the fastest wins; the choice lives in memory only and is dropped when a download fails. All probes run concurrently, so the wait is bounded by one timeout rather than by the list length.
+The release's `assets[]` entry for `UPDATE_ASSET` carries GitHub's `sha256:...` digest. That digest is the only thing downloads are verified against; a missing or malformed digest means no install. When the direct api.github.com request failed, the mirror API answer may supply the tag and digest; the install uses that digest directly. If `TrustMirrorDigestOnDirectFailure` is false, mirrors only provide the tag and an install is refused until a later direct check supplies a digest.
+
+Downloads use the line probe in `Engine_Update.cpp`: every entry of `UPDATE_DOWNLOAD_MIRRORS` (including the empty direct prefix) is sampled once per session (256 KB, 4 s, at least 32 KB, head `PK`/`MZ`), the fastest is tried first, and the others follow. The archive is hashed with BCrypt while it is written and must match `LatestArchiveSha256` before `ExtractUpdate()` runs; a mismatch deletes the file and tries the next source. Probes honour `UpdateCommand_Stop` and are bounded by a total deadline as well as the per-operation WinHTTP timeout.
 
 ### Data storage
 

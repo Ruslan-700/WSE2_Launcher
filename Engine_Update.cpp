@@ -1,56 +1,89 @@
-﻿#include "Engine.h"
+#include "Engine.h"
 #include "Http.h"
+#include "UpdateIntegrity.h"
 #include "Zip.h"
+#include <algorithm>
 #include <filesystem>
 
 namespace
 {
-	// Every request goes through these in order; an empty prefix is the direct connection.
-	// Two lists because only some mirrors forward the API: the others serve files only.
-	std::vector<std::wstring> ApiMirrors()
+	// Sources for the API request, in order. The empty prefix is the direct connection and
+	// is tried first; the mirror entries are only asked when that request fails. Both
+	// lists are compile-time constants, so each one is built once.
+	const std::vector<std::wstring>& ApiSources()
 	{
-		return std::vector<std::wstring> UPDATE_API_MIRRORS;
+		static const std::vector<std::wstring> Sources = UPDATE_API_MIRRORS;
+		return Sources;
 	}
 
-	std::vector<std::wstring> DownloadMirrors()
+	// Sources for the download probe, in order. The empty prefix is the direct connection
+	// and is one of the candidates; every entry is measured.
+	const std::vector<std::wstring>& DownloadSources()
 	{
-		return std::vector<std::wstring> UPDATE_DOWNLOAD_MIRRORS;
+		static const std::vector<std::wstring> Sources = UPDATE_DOWNLOAD_MIRRORS;
+		return Sources;
 	}
 
-	// A quarter megabyte tells the mirrors apart without weighing on an install, and a
+	// A quarter megabyte tells the sources apart without weighing on an install, and a
 	// source that cannot manage that much is not worth waiting for.
 	const uint64_t ProbeBytes = 256 * 1024;
 	const int ProbeTimeoutMs = 4000;
-	// The version answer is a few kilobytes; the short timeout keeps a dead mirror cheap.
+	// The version answer is a few kilobytes; the short timeout keeps a dead source cheap.
 	const int CheckTimeoutMs = 5000;
+	// The archive download has no total budget, so this only says how long a read may stay
+	// silent before the source is written off. It is also the worst case for noticing a
+	// stop, because closing the launcher waits for the update thread to finish.
+	const int DownloadTimeoutMs = 5000;
 
-	// Ranks the download mirrors by the rate they actually deliver and reports the fastest.
-	// False when nothing answered, which the caller treats as "the network is gone".
-	bool PickFastestMirror(const std::wstring& ArchiveUrl, std::wstring& OutMirror)
+	// A mirror API response may supply the digest only while the direct api.github.com
+	// request failed to produce a usable answer. Set this to false to make the mirror
+	// fallback display-only: mirrors then provide the tag, but no install is attempted
+	// without a digest from the direct API.
+	constexpr bool TrustMirrorDigestOnDirectFailure = true;
+
+	// Ranks the download sources by the rate they actually deliver and reports the fastest.
+	// OutSource may be empty: that is the direct GitHub connection. False when nothing
+	// answered, which the caller treats as "the network is gone".
+	bool PickFastestSource(const std::wstring& ArchiveUrl, std::wstring& OutSource,
+	                       const Http::CancelCallback& Cancelled)
 	{
-		// Every source is measured at once: a dead one costs the sampling timeout once
+		// Every source is measured at once: a dead one costs the sampling budget once
 		// instead of once per source, so the wait is bounded by the slowest sample rather
-		// than by the length of the list. See docs/adr/0002-concurrent-mirror-probing.md.
+		// than by the length of the list.
 		struct Measurement { bool Answered = false; double BytesPerSecond = 0.0; };
 
-		std::vector<std::wstring> Prefixes = DownloadMirrors();
+		OutSource.clear();
+		if (Cancelled && Cancelled()) return false;
+
+		Http::Options ProbeOptions;
+		ProbeOptions.MaxBytes = ProbeBytes;
+		ProbeOptions.OpTimeoutMs = ProbeTimeoutMs;
+		ProbeOptions.TotalBudgetMs = ProbeTimeoutMs;
+		ProbeOptions.Cancelled = Cancelled;
+
+		const std::vector<std::wstring>& Sources = DownloadSources();
 		std::vector<std::future<Measurement>> Pending;
-		Pending.reserve(Prefixes.size());
-		for (const std::wstring& Prefix : Prefixes) {
-			Pending.push_back(std::async(std::launch::async, [&ArchiveUrl, Prefix]() {
-				Measurement Result;
-				Http::ProbeResult Measured;
-				std::string Error;
-				if (!Http::Probe(Prefix + ArchiveUrl, ProbeBytes, ProbeTimeoutMs, Measured, Error)) return Result;
-				// A mirror that answers with a block page is fast and useless; only the real
-				// archive counts, which starts with a zip or executable signature.
-				const bool LooksLikeArchive = Measured.HeadBytes >= 4
-					&& ((Measured.Head[0] == 'P' && Measured.Head[1] == 'K') || (Measured.Head[0] == 'M' && Measured.Head[1] == 'Z'));
-				if (!LooksLikeArchive) return Result;
-				Result.Answered = true;
-				Result.BytesPerSecond = Measured.BytesPerSecond;
-				return Result;
-			}));
+		Pending.reserve(Sources.size());
+		try {
+			for (const std::wstring& Prefix : Sources) {
+				Pending.push_back(std::async(std::launch::async, [&ArchiveUrl, Prefix, ProbeOptions]() {
+					Measurement Result;
+					Http::ProbeResult Measured;
+					std::string Error;
+					if (!Http::Probe(Prefix + ArchiveUrl, ProbeOptions, Measured, Error)) return Result;
+					// A source that answers with a block page is fast and useless; only the
+					// real archive counts, which starts with a zip or executable signature.
+					const bool LooksLikeArchive = Measured.HeadBytes >= 4
+						&& ((Measured.Head[0] == 'P' && Measured.Head[1] == 'K') || (Measured.Head[0] == 'M' && Measured.Head[1] == 'Z'));
+					if (!LooksLikeArchive) return Result;
+					Result.Answered = true;
+					Result.BytesPerSecond = Measured.BytesPerSecond;
+					return Result;
+				}));
+			}
+		}
+		catch (const std::exception&) {
+			return false;
 		}
 
 		bool AnyAnswered = false;
@@ -58,14 +91,17 @@ namespace
 		// get() collects every task; strictly-greater keeps the earlier source on a tie,
 		// so the same input always yields the same choice.
 		for (size_t i = 0; i < Pending.size(); i++) {
-			const Measurement Result = Pending[i].get();
+			Measurement Result;
+			try { Result = Pending[i].get(); }
+			catch (const std::exception&) { continue; }
 			if (!Result.Answered) continue;
 			AnyAnswered = true;
 			if (Result.BytesPerSecond > BestRate) {
 				BestRate = Result.BytesPerSecond;
-				OutMirror = Prefixes[i];
+				OutSource = Sources[i];
 			}
 		}
+		if (Cancelled && Cancelled()) return false;
 		return AnyAnswered;
 	}
 
@@ -109,6 +145,62 @@ namespace
 		std::wstring Result;
 		for (char Character : Tag) if (Character >= '0' && Character <= '9') Result += (wchar_t)Character;
 		return Result;
+	}
+
+	struct ReleaseInfo
+	{
+		std::string Tag;
+		std::string Digest; // empty when the release carries no usable digest
+	};
+
+	// Reads the tag and the UPDATE_ASSET digest out of a GitHub release response. False
+	// when the answer cannot be used: bad JSON, a block page, a tag that would break the
+	// download URL, or no such asset in the release.
+	bool ParseRelease(const std::string& Body, ReleaseInfo& Out)
+	{
+		Out = ReleaseInfo{};
+		Out.Tag = ReadJsonString(Body, "tag_name");
+		if (!UpdateIntegrity::IsValidReleaseTag(Out.Tag)) return false;
+		bool Found = false;
+		return UpdateIntegrity::FindAssetDigest(Body, UPDATE_ASSET, Found, Out.Digest) && Found;
+	}
+
+	enum class DownloadOutcome { Ok, Failed, HashMismatch };
+
+	// Downloads one source and hashes it while the file is written. The archive is only
+	// accepted when the finished digest matches ExpectedSha256; a mismatch deletes the
+	// file and says so, which is the caller's cue to try the next source.
+	DownloadOutcome DownloadAndVerify(const std::wstring& Url, const Http::Options& Request,
+	                                  const std::wstring& ArchivePath, const std::string& ExpectedSha256,
+	                                  const Http::ProgressCallback& Progress, std::string& OutError)
+	{
+		OutError.clear();
+		if (ExpectedSha256.empty()) { OutError = "no SHA-256 digest was available"; return DownloadOutcome::Failed; }
+
+		UpdateIntegrity::Sha256 Hash;
+		if (!Hash.Begin(OutError)) return DownloadOutcome::Failed;
+
+		// The digest covers exactly the bytes handed to the file, so a write failure and a
+		// hash failure are the same thing to the caller: this source did not deliver.
+		const bool Downloaded = Http::DownloadToFile(Url, ArchivePath, Request, Progress,
+			[&Hash, &OutError](const char* Data, unsigned long Size) { return Hash.Update(Data, Size, OutError); },
+			OutError);
+		if (!Downloaded) {
+			if (OutError.empty()) OutError = "the download was interrupted";
+			return DownloadOutcome::Failed;
+		}
+
+		std::string Actual;
+		if (!Hash.Finish(Actual, OutError)) {
+			DeleteFileW(ArchivePath.c_str());
+			return DownloadOutcome::Failed;
+		}
+		if (Actual != ExpectedSha256) {
+			DeleteFileW(ArchivePath.c_str());
+			OutError = "the downloaded archive did not match its SHA-256";
+			return DownloadOutcome::HashMismatch;
+		}
+		return DownloadOutcome::Ok;
 	}
 
 	std::string FormatSize(double Bytes)
@@ -269,24 +361,42 @@ void Class_Engine::RefreshUpdateWidgets()
 
 void Class_Engine::CheckForUpdates()
 {
-	std::string Body, Error;
-	// api.github.com is the host that usually dies first, and the answer is small enough
-	// that only reachability matters here: the first mirror that answers properly settles
-	// the version. A mirror that answers with something else (a block page, a rate-limit
-	// notice) is passed over instead of believed.
-	for (const std::wstring& Prefix : ApiMirrors()) {
-		if (!Http::Get(Prefix + UPDATE_API_URL, Body, Error, CheckTimeoutMs)) continue;
-		if (Body.find("\"tag_name\"") != std::string::npos) break;
-		Body.clear();
+	Http::CancelCallback Cancelled = [this] { return Current_UpdateCommand.load() == UpdateCommand_Stop; };
+	Http::Options Request;
+	Request.OpTimeoutMs = CheckTimeoutMs;
+	Request.TotalBudgetMs = CheckTimeoutMs;
+	Request.Cancelled = Cancelled;
+
+	// The first answer that can be verified wins. An answer that can only be displayed is
+	// kept as a fallback: the version is still shown, but no install is attempted against
+	// a digest the release itself did not provide.
+	ReleaseInfo Chosen, DisplayOnly;
+	for (const std::wstring& Prefix : ApiSources()) {
+		if (Cancelled()) return;
+		std::string Body, Error;
+		int Status = 0;
+		if (!Http::Get(Prefix + UPDATE_API_URL, Request, Body, Error, &Status)) {
+			if (Cancelled()) return;
+			if (Prefix.empty() && Status == 404) return; // definitive: there is no release to offer
+			continue;
+		}
+		ReleaseInfo Candidate;
+		if (!ParseRelease(Body, Candidate)) continue;
+		const bool Verifiable = Prefix.empty()
+			|| (TrustMirrorDigestOnDirectFailure && !Candidate.Digest.empty());
+		if (Verifiable) { Chosen = Candidate; break; }
+		if (DisplayOnly.Tag.empty()) {
+			DisplayOnly = Candidate;
+			DisplayOnly.Digest.clear();
+		}
 	}
-	if (Body.empty()) return;
+	if (Chosen.Tag.empty()) Chosen = DisplayOnly;
+	if (Chosen.Tag.empty()) return;
 
-	std::string Tag = ReadJsonString(Body, "tag_name");
-	std::wstring Version = VersionFromTag(Tag);
-	if (Version.length() != 4 || Body.find("\"" UPDATE_ASSET "\"") == std::string::npos) return;
-
-	LatestVersion = Version;
-	LatestDownloadUrl = std::wstring(UPDATE_DOWNLOAD_URL) + Widen(Tag) + L"/" + Widen(UPDATE_ASSET);
+	const std::wstring Tag = Widen(Chosen.Tag);
+	LatestVersion = VersionFromTag(Chosen.Tag);
+	LatestDownloadUrl = std::wstring(UPDATE_DOWNLOAD_URL) + Tag + L"/" + Widen(UPDATE_ASSET);
+	LatestArchiveSha256 = Chosen.Digest;
 
 	std::wstring ExecutablePath = GetLauncherDirectory() + L"\\" + Widen(EXECUTABLE);
 	WSE2IsInstalled = GetFileAttributesW(ExecutablePath.c_str()) != INVALID_FILE_ATTRIBUTES;
@@ -303,10 +413,18 @@ void Class_Engine::CheckForUpdates()
 
 bool Class_Engine::DownloadUpdate(const std::wstring& ArchivePath)
 {
+	// Nothing is downloaded without a digest to check it against: that would install an
+	// unverified archive. Checked before the state changes, so the UI never shows a
+	// download that cannot happen.
+	if (LatestArchiveSha256.empty()) {
+		FailUpdate(GetLocalizedTextEntry("ui_update_not_verified"));
+		return false;
+	}
+
 	Current_UpdateState.store(UpdateState_Downloading);
 	auto StartTime = std::chrono::steady_clock::now();
 	auto LastRefresh = StartTime;
-	std::string Error;
+	Http::CancelCallback Cancelled = [this] { return Current_UpdateCommand.load() == UpdateCommand_Stop; };
 
 	Http::ProgressCallback Progress = [&](uint64_t Downloaded, uint64_t Total) {
 		if (Current_UpdateCommand.load() == UpdateCommand_Stop) return false;
@@ -331,38 +449,51 @@ bool Class_Engine::DownloadUpdate(const std::wstring& ArchivePath)
 		return true;
 	};
 
-	// The archive is tens of megabytes, so which mirror serves it decides between a minute
+	// The archive is tens of megabytes, so which source serves it decides between a minute
 	// and ten. Measured once per session; a download that fails clears the choice so the
 	// next attempt measures again instead of trusting a stale ranking.
-	if (!MirrorChosen) {
+	if (!SourceChosen) {
 		SetUpdateProgressText(GetLocalizedTextEntry("ui_selecting_mirror"));
-		if (!PickFastestMirror(LatestDownloadUrl, PreferredMirror)) { FailUpdate(GetLocalizedTextEntry("ui_no_mirror_available")); return false; }
-		MirrorChosen = true;
+		if (!PickFastestSource(LatestDownloadUrl, PreferredSource, Cancelled)) {
+			if (Cancelled()) return false;
+			FailUpdate(GetLocalizedTextEntry("ui_no_mirror_available"));
+			return false;
+		}
+		SourceChosen = true;
 	}
 
-	SetUpdateProgressText(GetLocalizedTextEntry("ui_downloading_") + "0%");
+	// The measured winner goes first and everything else follows, so a source that dies
+	// halfway through still leaves a way through. PreferredSource may be empty: that is
+	// the direct connection winning the speed test.
+	std::vector<std::wstring> Candidates = DownloadSources();
+	const auto Winner = std::find(Candidates.begin(), Candidates.end(), PreferredSource);
+	if (Winner != Candidates.end()) std::rotate(Candidates.begin(), Winner, Winner + 1);
 
-	// The measured mirror goes first and everything else follows, so a mirror that dies
-	// halfway through still leaves a way through.
-	std::vector<std::wstring> Candidates;
-	Candidates.push_back(PreferredMirror);
-	for (const std::wstring& Prefix : DownloadMirrors())
-		if (Prefix != PreferredMirror) Candidates.push_back(Prefix);
+	Http::Options Request;
+	Request.OpTimeoutMs = DownloadTimeoutMs;
+	Request.Cancelled = Cancelled;
 
-	bool Result = false;
+	bool SawMismatch = false;
+	std::string LastError;
 	for (const std::wstring& Prefix : Candidates) {
-		if (Current_UpdateCommand.load() == UpdateCommand_Stop) return false;
-		// A new mirror starts the countdown again, otherwise the speed and the left-over
+		if (Cancelled()) return false;
+		// A new source starts the countdown again, otherwise the speed and the left-over
 		// time would be worked out from the failed attempt.
 		StartTime = std::chrono::steady_clock::now();
 		LastRefresh = StartTime;
-		if (Http::DownloadToFile(Prefix + LatestDownloadUrl, ArchivePath, Progress, Error)) { Result = true; break; }
-		if (Http::WasAborted(Error)) return false;
+		SetUpdateProgressText(GetLocalizedTextEntry("ui_downloading_") + "0%");
+
+		const DownloadOutcome Outcome = DownloadAndVerify(Prefix + LatestDownloadUrl, Request, ArchivePath,
+		                                                  LatestArchiveSha256, Progress, LastError);
+		if (Outcome == DownloadOutcome::Ok) return true;
+		if (Cancelled()) return false;
+		if (Outcome == DownloadOutcome::HashMismatch) SawMismatch = true;
 	}
 
-	if (!Result) MirrorChosen = false;
-	if (!Result && !Http::WasAborted(Error)) FailUpdate(Error);
-	return Result;
+	// Every source has been tried, so LastError holds the last reason one of them failed.
+	SourceChosen = false;
+	FailUpdate(SawMismatch ? GetLocalizedTextEntry("ui_update_not_verified") : LastError);
+	return false;
 }
 
 bool Class_Engine::ExtractUpdate(const std::wstring& ArchivePath)

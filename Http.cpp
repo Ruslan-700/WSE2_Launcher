@@ -6,8 +6,6 @@
 #include <vector>
 #pragma comment(lib, "winhttp.lib")
 
-#define HTTP_ABORTED_ERROR "aborted"
-
 namespace
 {
 	struct Handle
@@ -25,12 +23,29 @@ namespace
 	// Receives the response body in chunks; returning false aborts the transfer.
 	using SinkCallback = std::function<bool(const char* Data, unsigned long Size)>;
 
+	// Why a transfer stopped. Aborted is the caller's own doing (the cancel callback or
+	// the wall-clock budget) and carries no error message.
+	enum class Status { Ok, Failed, Aborted };
+
 	// Below this a probe has seen a stall rather than a slow host, so the result is not
 	// worth ranking.
 	const uint64_t MinProbeBytes = 32 * 1024;
 
-	bool Receive(const std::wstring& Url, uint64_t MaxBytes, const SinkCallback& Sink, const Http::ProgressCallback& Progress, std::string& OutError, int TimeoutMs)
+	Status Receive(const std::wstring& Url, const Http::Options& Options, const SinkCallback& Sink,
+	               const Http::ProgressCallback& Progress, std::string& OutError, int* OutHttpStatus)
 	{
+		if (OutHttpStatus) *OutHttpStatus = 0;
+		const auto Start = std::chrono::steady_clock::now();
+		// A blocked WinHTTP call cannot be interrupted from the outside, so the budget is
+		// enforced here instead: between reads, at chunk granularity. Closing the request
+		// handle from another thread would be faster, but WinHTTP only allows that for a
+		// handle no thread is waiting on, which is exactly what a synchronous read is not.
+		auto ShouldStop = [&]() -> bool {
+			if (Options.Cancelled && Options.Cancelled()) return true;
+			return Options.TotalBudgetMs > 0
+				&& std::chrono::steady_clock::now() - Start >= std::chrono::milliseconds(Options.TotalBudgetMs);
+		};
+
 		WCHAR HostName[256] = L"", UrlPath[2048] = L"", ExtraInfo[2048] = L"";
 		URL_COMPONENTS Components = {};
 		Components.dwStructSize = sizeof(Components);
@@ -40,116 +55,135 @@ namespace
 		Components.dwUrlPathLength = ARRAYSIZE(UrlPath);
 		Components.lpszExtraInfo = ExtraInfo;
 		Components.dwExtraInfoLength = ARRAYSIZE(ExtraInfo);
-		if (!WinHttpCrackUrl(Url.c_str(), 0, 0, &Components)) { OutError = DescribeLastError("WinHttpCrackUrl"); return false; }
+		if (!WinHttpCrackUrl(Url.c_str(), 0, 0, &Components)) { OutError = DescribeLastError("WinHttpCrackUrl"); return Status::Failed; }
 
 		Handle Session;
 		Session.Value = WinHttpOpen(L"WSE2Launcher", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-		if (!Session) { OutError = DescribeLastError("WinHttpOpen"); return false; }
+		if (!Session) { OutError = DescribeLastError("WinHttpOpen"); return Status::Failed; }
 
 		// Older systems still default to TLS 1.0, which GitHub refuses.
 		DWORD SecureProtocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_1 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
 		WinHttpSetOption(Session, WINHTTP_OPTION_SECURE_PROTOCOLS, &SecureProtocols, sizeof(SecureProtocols));
-		// A mirror under test gets a short leash; the archive download keeps the old
-		// generous values, since a slow mirror is still better than no update at all.
-		const int AnswerTimeout = TimeoutMs > 0 ? TimeoutMs : 15000;
-		const int ReadTimeout = TimeoutMs > 0 ? TimeoutMs : 30000;
+		// These bound a single operation, not the transfer. A mirror under test gets a
+		// short leash; the archive download keeps the old generous values, since a slow
+		// mirror is still better than no update at all.
+		const int AnswerTimeout = Options.OpTimeoutMs > 0 ? Options.OpTimeoutMs : 15000;
+		const int ReadTimeout = Options.OpTimeoutMs > 0 ? Options.OpTimeoutMs : 30000;
 		WinHttpSetTimeouts(Session, AnswerTimeout, AnswerTimeout, AnswerTimeout, ReadTimeout);
 
 		Handle Connection;
 		Connection.Value = WinHttpConnect(Session, HostName, Components.nPort, 0);
-		if (!Connection) { OutError = DescribeLastError("WinHttpConnect"); return false; }
+		if (!Connection) { OutError = DescribeLastError("WinHttpConnect"); return Status::Failed; }
 
-		std::wstring Target = UrlPath;
-		Target += ExtraInfo;
-		DWORD RequestFlags = (Components.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
+		const std::wstring Target = std::wstring(UrlPath) + ExtraInfo;
+		const DWORD RequestFlags = (Components.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
 		Handle Request;
 		Request.Value = WinHttpOpenRequest(Connection, L"GET", Target.c_str(), NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, RequestFlags);
-		if (!Request) { OutError = DescribeLastError("WinHttpOpenRequest"); return false; }
+		if (!Request) { OutError = DescribeLastError("WinHttpOpenRequest"); return Status::Failed; }
 
 		WinHttpAddRequestHeaders(Request, L"Accept: application/vnd.github+json\r\n", (DWORD)-1, WINHTTP_ADDREQ_FLAG_ADD);
-		if (MaxBytes > 0) {
+		if (Options.MaxBytes > 0) {
 			// Bounded sample: the archive is tens of megabytes, the probe wants a taste.
-			const std::wstring Range = L"Range: bytes=0-" + std::to_wstring(MaxBytes - 1) + L"\r\n";
+			const std::wstring Range = L"Range: bytes=0-" + std::to_wstring(Options.MaxBytes - 1) + L"\r\n";
 			WinHttpAddRequestHeaders(Request, Range.c_str(), (DWORD)-1, WINHTTP_ADDREQ_FLAG_ADD);
 		}
 
-		if (!WinHttpSendRequest(Request, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) { OutError = DescribeLastError("WinHttpSendRequest"); return false; }
-		if (!WinHttpReceiveResponse(Request, NULL)) { OutError = DescribeLastError("WinHttpReceiveResponse"); return false; }
+		if (ShouldStop()) return Status::Aborted;
+		if (!WinHttpSendRequest(Request, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) { OutError = DescribeLastError("WinHttpSendRequest"); return Status::Failed; }
+		if (!WinHttpReceiveResponse(Request, NULL)) { OutError = DescribeLastError("WinHttpReceiveResponse"); return Status::Failed; }
+		if (ShouldStop()) return Status::Aborted;
 
 		DWORD StatusCode = 0, StatusCodeSize = sizeof(StatusCode);
-		if (!WinHttpQueryHeaders(Request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &StatusCode, &StatusCodeSize, WINHTTP_NO_HEADER_INDEX)) { OutError = DescribeLastError("WinHttpQueryHeaders"); return false; }
-		if (StatusCode != 200 && StatusCode != 206) { OutError = "server answered HTTP " + std::to_string(StatusCode); return false; }
+		if (!WinHttpQueryHeaders(Request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &StatusCode, &StatusCodeSize, WINHTTP_NO_HEADER_INDEX)) { OutError = DescribeLastError("WinHttpQueryHeaders"); return Status::Failed; }
+		if (OutHttpStatus) *OutHttpStatus = (int)StatusCode;
+		if (StatusCode != 200 && StatusCode != 206) { OutError = "server answered HTTP " + std::to_string(StatusCode); return Status::Failed; }
 
 		uint64_t TotalSize = 0;
 		WCHAR ContentLength[32] = L"";
 		DWORD ContentLengthSize = sizeof(ContentLength);
-		if (WinHttpQueryHeaders(Request, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX, ContentLength, &ContentLengthSize, WINHTTP_NO_HEADER_INDEX))
+		if (WinHttpQueryHeaders(Request, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX, &ContentLength, &ContentLengthSize, WINHTTP_NO_HEADER_INDEX))
 			TotalSize = _wcstoui64(ContentLength, nullptr, 10);
 
 		std::vector<char> Buffer(64 * 1024);
 		uint64_t Downloaded = 0;
-		if (Progress && !Progress(0, TotalSize)) { OutError = HTTP_ABORTED_ERROR; return false; }
+		if (ShouldStop()) return Status::Aborted;
+		if (Progress && !Progress(0, TotalSize)) return Status::Aborted;
 		for (;;) {
+			if (ShouldStop()) return Status::Aborted;
 			DWORD BytesRead = 0;
-			if (!WinHttpReadData(Request, Buffer.data(), (DWORD)Buffer.size(), &BytesRead)) { OutError = DescribeLastError("WinHttpReadData"); return false; }
+			if (!WinHttpReadData(Request, Buffer.data(), (DWORD)Buffer.size(), &BytesRead)) { OutError = DescribeLastError("WinHttpReadData"); return Status::Failed; }
 			if (BytesRead == 0) break;
-			if (!Sink(Buffer.data(), BytesRead)) { OutError = "could not write the downloaded data"; return false; }
+			if (!Sink(Buffer.data(), BytesRead)) { OutError = "could not write the downloaded data"; return Status::Failed; }
 			Downloaded += BytesRead;
-			if (MaxBytes > 0 && Downloaded >= MaxBytes) break;
-			if (Progress && !Progress(Downloaded, TotalSize)) { OutError = HTTP_ABORTED_ERROR; return false; }
+			if (Options.MaxBytes > 0 && Downloaded >= Options.MaxBytes) break;
+			if (Progress && !Progress(Downloaded, TotalSize)) return Status::Aborted;
 		}
-		if (MaxBytes == 0 && TotalSize != 0 && Downloaded != TotalSize) { OutError = "connection closed before the whole file was received"; return false; }
+		if (Options.MaxBytes == 0 && TotalSize != 0 && Downloaded != TotalSize) { OutError = "connection closed before the whole file was received"; return Status::Failed; }
 
-		return true;
+		return Status::Ok;
 	}
 }
 
-bool Http::Get(const std::wstring& Url, std::string& OutBody, std::string& OutError, int TimeoutMs)
+bool Http::Get(const std::wstring& Url, const Options& Options, std::string& OutBody,
+               std::string& OutError, int* OutHttpStatus)
 {
 	OutBody.clear();
-	return Receive(Url, 0, [&OutBody](const char* Data, unsigned long Size) { OutBody.append(Data, Size); return true; }, nullptr, OutError, TimeoutMs);
+	OutError.clear();
+	auto Sink = [&OutBody](const char* Data, unsigned long Size) { OutBody.append(Data, Size); return true; };
+	return Receive(Url, Options, Sink, nullptr, OutError, OutHttpStatus) == Status::Ok;
 }
 
-bool Http::DownloadToFile(const std::wstring& Url, const std::wstring& DestinationPath, const ProgressCallback& Progress, std::string& OutError, int TimeoutMs)
+bool Http::DownloadToFile(const std::wstring& Url, const std::wstring& DestinationPath,
+                          const Options& Options, const ProgressCallback& Progress,
+                          const DataCallback& OnData, std::string& OutError)
 {
+	OutError.clear();
 	std::ofstream File(DestinationPath, std::ios::binary | std::ios::trunc);
 	if (!File.good()) { OutError = "could not create the temporary file"; return false; }
 
-	bool Result = Receive(Url, 0, [&File](const char* Data, unsigned long Size) { File.write(Data, Size); return File.good(); }, Progress, OutError, TimeoutMs);
+	auto Sink = [&File, &OnData](const char* Data, unsigned long Size) {
+		File.write(Data, Size);
+		if (!File.good()) return false;
+		return !OnData || OnData(Data, Size);
+	};
+	bool Result = Receive(Url, Options, Sink, Progress, OutError, nullptr) == Status::Ok;
+
+	// close() flushes the buffer, so a write that only fails at that point shows up here
+	// and nowhere else. The digest covers what was handed to the stream, which is why a
+	// failure at this late stage still counts.
 	File.close();
+	if (Result && !File) {
+		Result = false;
+		OutError = "could not write the temporary file";
+	}
 	if (!Result) DeleteFileW(DestinationPath.c_str());
 	return Result;
 }
 
-bool Http::Probe(const std::wstring& Url, uint64_t MaxBytes, int TimeoutMs, ProbeResult& Out, std::string& OutError)
+bool Http::Probe(const std::wstring& Url, const Options& Options, ProbeResult& Out, std::string& OutError)
 {
+	Out = ProbeResult{};
+	OutError.clear();
 	uint64_t Bytes = 0;
 	bool FirstByteSeen = false;
 	auto FirstByte = std::chrono::steady_clock::now();
 
 	// The rate is what matters here, so a host that stalls after sending a useful part of
-	// the sample still counts: the result does not depend on Receive's return value.
-	Receive(Url, MaxBytes, [&](const char* Data, unsigned long Size) {
+	// the sample still counts: the result does not depend on the transfer completing. An
+	// abort is different, since that source was never measured fairly.
+	const Status Result = Receive(Url, Options, [&](const char* Data, unsigned long Size) {
 		if (!FirstByteSeen) { FirstByte = std::chrono::steady_clock::now(); FirstByteSeen = true; }
-		while (Out.HeadBytes < 4 && (unsigned long)Out.HeadBytes < Size) {
-			Out.Head[Out.HeadBytes] = Data[Out.HeadBytes];
-			Out.HeadBytes++;
-		}
+		for (unsigned long i = 0; i < Size && Out.HeadBytes < 4; i++) Out.Head[Out.HeadBytes++] = Data[i];
 		Bytes += Size;
 		return true;
-	}, nullptr, OutError, TimeoutMs);
+	}, nullptr, OutError, nullptr);
 
 	auto Now = std::chrono::steady_clock::now();
 	double Seconds = FirstByteSeen ? std::chrono::duration<double>(Now - FirstByte).count() : 0.0;
 
 	Out.Bytes = Bytes;
 	Out.BytesPerSecond = (Seconds > 0.0) ? (double)Bytes / Seconds : 0.0;
-	Out.Ok = FirstByteSeen && Bytes >= MinProbeBytes;
+	Out.Ok = FirstByteSeen && Bytes >= MinProbeBytes && Result != Status::Aborted;
 	if (Out.Ok) OutError.clear();
 	return Out.Ok;
-}
-
-bool Http::WasAborted(const std::string& Error)
-{
-	return Error == HTTP_ABORTED_ERROR;
 }
