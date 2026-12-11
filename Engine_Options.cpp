@@ -37,9 +37,9 @@ bool Class_Engine::UpdateOptions()
 		if (EffectShaderModel.empty()) EffectShaderModel = "0";
 		if (!ComboBox_EffectShaderModel->containsId(EffectShaderModel)) ComboBox_EffectShaderModel->addItem(EffectShaderModel, EffectShaderModel);
 		ComboBox_EffectShaderModel->setSelectedItemById(EffectShaderModel);
-		// The engine's default is 0, whatever Windows loads; a value this launcher does not know shows as itself.
+		// The engine's default is 1, auto; a value this launcher does not know shows as itself.
 		std::string RenderBackend = getOpt("iRenderBackend");
-		if (RenderBackend.empty()) RenderBackend = "0";
+		if (RenderBackend.empty()) RenderBackend = "1";
 		if (!ComboBox_RenderBackend->containsId(RenderBackend)) ComboBox_RenderBackend->addItem(RenderBackend, RenderBackend);
 		ComboBox_RenderBackend->setSelectedItemById(RenderBackend);
 
