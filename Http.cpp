@@ -23,9 +23,11 @@ namespace
 	// Receives the response body in chunks; returning false aborts the transfer.
 	using SinkCallback = std::function<bool(const char* Data, unsigned long Size)>;
 
-	// Why a transfer stopped. Aborted is the caller's own doing (the cancel callback or
-	// the wall-clock budget) and carries no error message.
-	enum class Status { Ok, Failed, Aborted };
+	// Why a transfer stopped. Aborted is the caller's own doing (the cancel callback or a
+	// progress callback returning false) and carries no error message. TimedOut is the
+	// wall-clock budget running out: the transfer did not finish, but what arrived until
+	// then is real, which is what a probe measures.
+	enum class Status { Ok, Failed, Aborted, TimedOut };
 
 	// Below this a probe has seen a stall rather than a slow host, so the result is not
 	// worth ranking.
@@ -40,10 +42,14 @@ namespace
 		// enforced here instead: between reads, at chunk granularity. Closing the request
 		// handle from another thread would be faster, but WinHTTP only allows that for a
 		// handle no thread is waiting on, which is exactly what a synchronous read is not.
-		auto ShouldStop = [&]() -> bool {
-			if (Options.Cancelled && Options.Cancelled()) return true;
-			return Options.TotalBudgetMs > 0
-				&& std::chrono::steady_clock::now() - Start >= std::chrono::milliseconds(Options.TotalBudgetMs);
+		auto StopReason = [&]() -> Status {
+			if (Options.Cancelled && Options.Cancelled()) return Status::Aborted;
+			if (Options.TotalBudgetMs > 0
+				&& std::chrono::steady_clock::now() - Start >= std::chrono::milliseconds(Options.TotalBudgetMs)) {
+				OutError = "the time limit ran out";
+				return Status::TimedOut;
+			}
+			return Status::Ok;
 		};
 
 		WCHAR HostName[256] = L"", UrlPath[2048] = L"", ExtraInfo[2048] = L"";
@@ -88,10 +94,10 @@ namespace
 			WinHttpAddRequestHeaders(Request, Range.c_str(), (DWORD)-1, WINHTTP_ADDREQ_FLAG_ADD);
 		}
 
-		if (ShouldStop()) return Status::Aborted;
+		if (const Status Stop = StopReason(); Stop != Status::Ok) return Stop;
 		if (!WinHttpSendRequest(Request, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) { OutError = DescribeLastError("WinHttpSendRequest"); return Status::Failed; }
 		if (!WinHttpReceiveResponse(Request, NULL)) { OutError = DescribeLastError("WinHttpReceiveResponse"); return Status::Failed; }
-		if (ShouldStop()) return Status::Aborted;
+		if (const Status Stop = StopReason(); Stop != Status::Ok) return Stop;
 
 		DWORD StatusCode = 0, StatusCodeSize = sizeof(StatusCode);
 		if (!WinHttpQueryHeaders(Request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &StatusCode, &StatusCodeSize, WINHTTP_NO_HEADER_INDEX)) { OutError = DescribeLastError("WinHttpQueryHeaders"); return Status::Failed; }
@@ -106,10 +112,10 @@ namespace
 
 		std::vector<char> Buffer(64 * 1024);
 		uint64_t Downloaded = 0;
-		if (ShouldStop()) return Status::Aborted;
+		if (const Status Stop = StopReason(); Stop != Status::Ok) return Stop;
 		if (Progress && !Progress(0, TotalSize)) return Status::Aborted;
 		for (;;) {
-			if (ShouldStop()) return Status::Aborted;
+			if (const Status Stop = StopReason(); Stop != Status::Ok) return Stop;
 			DWORD BytesRead = 0;
 			if (!WinHttpReadData(Request, Buffer.data(), (DWORD)Buffer.size(), &BytesRead)) { OutError = DescribeLastError("WinHttpReadData"); return Status::Failed; }
 			if (BytesRead == 0) break;
@@ -168,9 +174,9 @@ bool Http::Probe(const std::wstring& Url, const Options& Options, ProbeResult& O
 	bool FirstByteSeen = false;
 	auto FirstByte = std::chrono::steady_clock::now();
 
-	// The rate is what matters here, so a host that stalls after sending a useful part of
-	// the sample still counts: the result does not depend on the transfer completing. An
-	// abort is different, since that source was never measured fairly.
+	// The rate is what matters here, so a host that stalls, or is still sending when the
+	// time budget runs out, counts with what it delivered so far: a slow line must be ranked
+	// as slow, not discarded. Only the caller's own cancel leaves a source unmeasured.
 	const Status Result = Receive(Url, Options, [&](const char* Data, unsigned long Size) {
 		if (!FirstByteSeen) { FirstByte = std::chrono::steady_clock::now(); FirstByteSeen = true; }
 		for (unsigned long i = 0; i < Size && Out.HeadBytes < 4; i++) Out.Head[Out.HeadBytes++] = Data[i];

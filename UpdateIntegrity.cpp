@@ -193,7 +193,7 @@ bool UpdateIntegrity::FindAssetDigest(const std::string& ReleaseJson, const std:
 
 	size_t Position = 0;
 	SkipWhitespace(ReleaseJson, Position);
-	return ForEachMember(ReleaseJson, Position, [&](const std::string& Key) {
+	const bool Scanned = ForEachMember(ReleaseJson, Position, [&](const std::string& Key) {
 		if (Key != "assets") return SkipValue(ReleaseJson, Position);
 		return ForEachElement(ReleaseJson, Position, [&] {
 			// Once the asset is found the rest of the array is only skipped, but it is
@@ -209,6 +209,12 @@ bool UpdateIntegrity::FindAssetDigest(const std::string& ReleaseJson, const std:
 			return true;
 		});
 	});
+	// A digest read before the answer broke off is not one to install against.
+	if (!Scanned) {
+		OutFound = false;
+		OutDigest.clear();
+	}
+	return Scanned;
 }
 
 UpdateIntegrity::Sha256::~Sha256()

@@ -30,10 +30,6 @@ namespace
 	const int ProbeTimeoutMs = 4000;
 	// The version answer is a few kilobytes; the short timeout keeps a dead source cheap.
 	const int CheckTimeoutMs = 5000;
-	// The archive download has no total budget, so this only says how long a read may stay
-	// silent before the source is written off. It is also the worst case for noticing a
-	// stop, because closing the launcher waits for the update thread to finish.
-	const int DownloadTimeoutMs = 5000;
 
 	// A mirror API response may supply the digest only while the direct api.github.com
 	// request failed to produce a usable answer. Set this to false to make the mirror
@@ -452,25 +448,30 @@ bool Class_Engine::DownloadUpdate(const std::wstring& ArchivePath)
 	// The archive is tens of megabytes, so which source serves it decides between a minute
 	// and ten. Measured once per session; a download that fails clears the choice so the
 	// next attempt measures again instead of trusting a stale ranking.
+	// A probe that ranks nothing does not mean the update cannot be fetched: on a slow line
+	// every sample may fall short, and the full download still gets through given time.
+	// Then every source is tried in list order, and the next attempt measures again.
+	bool NothingMeasured = false;
 	if (!SourceChosen) {
 		SetUpdateProgressText(GetLocalizedTextEntry("ui_selecting_mirror"));
-		if (!PickFastestSource(LatestDownloadUrl, PreferredSource, Cancelled)) {
-			if (Cancelled()) return false;
-			FailUpdate(GetLocalizedTextEntry("ui_no_mirror_available"));
-			return false;
-		}
-		SourceChosen = true;
+		if (PickFastestSource(LatestDownloadUrl, PreferredSource, Cancelled)) SourceChosen = true;
+		else if (Cancelled()) return false;
+		else NothingMeasured = true;
 	}
 
 	// The measured winner goes first and everything else follows, so a source that dies
 	// halfway through still leaves a way through. PreferredSource may be empty: that is
-	// the direct connection winning the speed test.
+	// the direct connection winning the speed test, so it only counts after a measurement.
 	std::vector<std::wstring> Candidates = DownloadSources();
-	const auto Winner = std::find(Candidates.begin(), Candidates.end(), PreferredSource);
-	if (Winner != Candidates.end()) std::rotate(Candidates.begin(), Winner, Winner + 1);
+	if (SourceChosen) {
+		const auto Winner = std::find(Candidates.begin(), Candidates.end(), PreferredSource);
+		if (Winner != Candidates.end()) std::rotate(Candidates.begin(), Winner, Winner + 1);
+	}
 
+	// No total budget and the default per-operation timeouts (15 s to answer, 30 s between
+	// reads): a short stall must not throw away tens of megabytes and start over on the next
+	// source. A stop is still noticed between reads.
 	Http::Options Request;
-	Request.OpTimeoutMs = DownloadTimeoutMs;
 	Request.Cancelled = Cancelled;
 
 	bool SawMismatch = false;
@@ -492,7 +493,9 @@ bool Class_Engine::DownloadUpdate(const std::wstring& ArchivePath)
 
 	// Every source has been tried, so LastError holds the last reason one of them failed.
 	SourceChosen = false;
-	FailUpdate(SawMismatch ? GetLocalizedTextEntry("ui_update_not_verified") : LastError);
+	if (SawMismatch) FailUpdate(GetLocalizedTextEntry("ui_update_not_verified"));
+	else if (NothingMeasured) FailUpdate(GetLocalizedTextEntry("ui_no_mirror_available"));
+	else FailUpdate(LastError);
 	return false;
 }
 
