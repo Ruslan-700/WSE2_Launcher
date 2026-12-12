@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "Global.h"
 #include <windows.h>
 
@@ -91,8 +91,16 @@ private:
 	std::string UpdateProgressText;
 	std::wstring LatestVersion = L"";
 	std::wstring LatestDownloadUrl = L"";
+	// The archive digest that every download is checked against. Empty means no
+	// trustworthy digest was available, so the update must not be installed.
+	std::string LatestArchiveSha256;
 	bool WSE2IsInstalled = false;
 	bool LauncherWasReplaced = false;
+	// The fastest download source measured this session, and whether it has been measured
+	// yet. PreferredSource may be empty when the direct connection won; SourceChosen is
+	// the flag that says a measurement happened, so never test PreferredSource.empty().
+	std::wstring PreferredSource = L"";
+	bool SourceChosen = false;
 	std::string GetLanguageNameById(std::string);
 	std::string GetLocalizedTextEntry(std::string);
 	std::wstring GetLastModule();
@@ -143,3 +151,13 @@ private:
 #define UPDATE_API_URL L"https://api.github.com/repos/Ruslan-700/WSE2-Releases/releases/latest"
 #define REPLACED_FILE_SUFFIX L".wse2old"
 #define UPDATE_DOWNLOAD_URL L"https://github.com/Ruslan-700/WSE2-Releases/releases/download/"
+
+// API sources, in request order. The empty prefix is the direct GitHub connection and is
+// tried first; the mirrors are only asked after it fails or times out. Two lists, because
+// the API is only carried by mirrors that forward any path: ghfast.top and ghproxy.net
+// serve files only and answer 403 to api.github.com.
+#define UPDATE_API_MIRRORS { L"", L"https://gh-proxy.org/", L"https://gh-proxy.com/" }
+// Download sources, in probe order. The empty prefix is the direct GitHub connection and
+// stays one of the candidates: every entry is measured and the fastest one is tried
+// first. All entries also carry github.com release downloads.
+#define UPDATE_DOWNLOAD_MIRRORS { L"https://gh-proxy.org/", L"https://gh-proxy.com/", L"https://ghfast.top/", L"https://ghproxy.net/", L"" }

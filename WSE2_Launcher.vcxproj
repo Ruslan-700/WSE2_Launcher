@@ -239,6 +239,7 @@
     <ClCompile Include="Engine_FillMissingLocalizationKeys.cpp" />
     <ClCompile Include="Engine_Update.cpp" />
     <ClCompile Include="Http.cpp" />
+    <ClCompile Include="UpdateIntegrity.cpp" />
     <ClCompile Include="Zip.cpp" />
     <ClCompile Include="Engine_Initialize_Main.cpp" />
     <ClCompile Include="Engine_Initialize_Options.cpp" />
@@ -257,6 +258,7 @@
     <ClInclude Include="Fonts.h" />
     <ClInclude Include="Global.h" />
     <ClInclude Include="Http.h" />
+    <ClInclude Include="UpdateIntegrity.h" />
     <ClInclude Include="Zip.h" />
     <ClInclude Include="Images.h" />
     <ClInclude Include="resource.h" />
