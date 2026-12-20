@@ -63,7 +63,7 @@ The entire application is the `Class_Engine` class, split across multiple `.cpp`
 
 `Fonts.h` and `Images.h` contain raw binary data for fonts and UI images embedded directly in the executable — these files are very large (3MB+ and 5MB+). Do not modify these unless updating assets.
 
-`default_rgl_config.ini` is the `rgl_config.ini` the launcher writes when the player has none. `WSE2_Launcher.rc` builds it into the executable; edit it as text and rebuild.
+`default_rgl_config.ini` is the `rgl_config.ini` the launcher writes when the player has none. `WSE2_Launcher.rc` builds it into the executable; edit it as text and rebuild. Keep it to what must differ from the engine defaults: the game fills in every missing key at its first start, while a value written here counts as the player's own choice and never follows the engine.
 
 ### Dependencies (in SDK/)
 
