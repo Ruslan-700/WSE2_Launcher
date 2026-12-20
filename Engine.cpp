@@ -1,4 +1,5 @@
 ﻿#include "Engine.h"
+#include "resource.h"
 #pragma comment(lib, "version.lib")
 
 void Class_Engine::Initialize()
@@ -442,10 +443,15 @@ void Class_Engine::CreateDefaultRglConfig()
 {
 	struct stat StatBuffer;
 	if (stat(std::string((CurentDocumentsPath) + std::string(RGL_CONFIG)).c_str(), &StatBuffer) != 0) {
+		// default_rgl_config.ini, built into the exe by WSE2_Launcher.rc.
+		HRSRC Resource = FindResource(NULL, MAKEINTRESOURCE(IDR_DEFAULT_RGL_CONFIG), RT_RCDATA);
+		HGLOBAL Loaded = Resource ? LoadResource(NULL, Resource) : NULL;
+		const char* Text = Loaded ? static_cast<const char*>(LockResource(Loaded)) : nullptr;
+		if (Text == nullptr) return;
 		std::ofstream File_RglConfig(std::string((CurentDocumentsPath) + std::string(RGL_CONFIG)).c_str(), std::ios::binary);
 		if (File_RglConfig.good())
 		{
-		File_RglConfig.write(RawText_DefaultRglConfig, RawText_DefaultRglConfig_Length);
+			File_RglConfig.write(Text, SizeofResource(NULL, Resource));
 			File_RglConfig.close();
 		}
 	}

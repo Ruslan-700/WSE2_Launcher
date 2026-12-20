@@ -63,6 +63,8 @@ The entire application is the `Class_Engine` class, split across multiple `.cpp`
 
 `Fonts.h` and `Images.h` contain raw binary data for fonts and UI images embedded directly in the executable — these files are very large (3MB+ and 5MB+). Do not modify these unless updating assets.
 
+`default_rgl_config.ini` is the `rgl_config.ini` the launcher writes when the player has none. `WSE2_Launcher.rc` builds it into the executable; edit it as text and rebuild.
+
 ### Dependencies (in SDK/)
 
 - **SFML 2.5.1** — Graphics and windowing

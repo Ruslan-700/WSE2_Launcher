@@ -269,6 +269,9 @@
   <ItemGroup>
     <Image Include="MAINICON.ico" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="default_rgl_config.ini" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
