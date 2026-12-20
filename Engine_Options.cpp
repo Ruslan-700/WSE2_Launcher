@@ -1,19 +1,62 @@
 #include "Engine.h"
 #include <set>
+#include <algorithm>
+#include <vector>
+
+namespace
+{
+	// The settings this window edits, and the section the engine reads each one from.
+	// The engine ignores a key that stands in any other section.
+	const std::map<std::string, std::string> OptionSections = {
+		{ "bOnDemandTextures", "Graphics" },
+		{ "bUseWSE2Effect", "Graphics" },
+		{ "iEffectShaderModel", "Graphics" },
+		{ "iRenderBackend", "Graphics" },
+		{ "bSound", "Sound" },
+		{ "bMusic", "Sound" },
+	};
+
+	std::string Trim(const std::string& Text)
+	{
+		const char* Spaces = " \t\r\n";
+		std::string::size_type First = Text.find_first_not_of(Spaces);
+		if (First == std::string::npos) return "";
+		return Text.substr(First, Text.find_last_not_of(Spaces) - First + 1);
+	}
+
+	// Splits a line the way the engine's own reader does. A section header updates Section and returns true.
+	// Otherwise Key is empty unless the line is a setting.
+	bool ParseLine(const std::string& Line, std::string& Section, std::string& Key, std::string& Value)
+	{
+		Key.clear();
+		Value.clear();
+		std::string Text = Trim(Line.compare(0, 3, "\xEF\xBB\xBF") == 0 ? Line.substr(3) : Line);
+		if (!Text.empty() && Text.front() == '[') {
+			if (Text.back() != ']') return false;
+			Section = Trim(Text.substr(1, Text.size() - 2));
+			return true;
+		}
+		Text = Text.substr(0, (std::min)(Text.find_first_of("#;"), Text.find("//")));
+		std::string::size_type Position = Text.find('=');
+		if (Position != std::string::npos) {
+			Key = Trim(Text.substr(0, Position));
+			Value = Trim(Text.substr(Position + 1));
+		}
+		return false;
+	}
+}
 
 bool Class_Engine::UpdateOptions()
 {
 	Options.clear();
 	std::ifstream File_rgl_config(std::string(CurentDocumentsPath) + RGL_CONFIG);
-	std::string Line;
+	std::string Line, Section, Key, Value;
 	if (File_rgl_config.is_open()) {
 		while (std::getline(File_rgl_config, Line))
 		{
-			std::string::size_type Position = Line.find('=');
-			if (Position != std::string::npos)
-			{
-				Options.insert(std::pair(Line.substr(0, Position), Line.substr(Position + 1)));
-			}
+			if (ParseLine(Line, Section, Key, Value)) continue;
+			auto Known = OptionSections.find(Key);
+			if (Known != OptionSections.end() && Known->second == Section) Options.insert_or_assign(Key, Value);
 		}
 		File_rgl_config.close();
 		const std::map<std::string, std::string> FileOptions = Options;
@@ -57,29 +100,54 @@ bool Class_Engine::UpdateOptions()
 
 bool Class_Engine::ApplyOptions()
 {
-	std::string Line;
+	std::string Line, Section, Key, Value;
 	std::ifstream File_rgl_config(std::string(CurentDocumentsPath) + RGL_CONFIG);
 	std::remove(std::string(std::string(CurentDocumentsPath) + RGL_CONFIG_TEMP).c_str());
 	std::ofstream OutputFile_rgl_config(std::string(CurentDocumentsPath) + RGL_CONFIG_TEMP);
 	if (File_rgl_config.is_open() && OutputFile_rgl_config) {
-		std::set<std::string> WrittenKeys;
+		std::vector<std::string> Lines;
+		std::set<std::string> PresentKeys;
 		while (std::getline(File_rgl_config, Line))
 		{
-			std::string::size_type Position = Line.find('=');
-			if (Position != std::string::npos)
-			{
-				auto Pair = Options.find(Line.substr(0, Position));
-				if (Pair != Options.end()) {
-					OutputFile_rgl_config << Pair->first << '=' << Pair->second << std::endl;
-					WrittenKeys.insert(Pair->first);
-				}
-				else OutputFile_rgl_config << Line << std::endl;
-			}
-			else OutputFile_rgl_config << Line << std::endl;
+			Lines.push_back(Line);
+			if (ParseLine(Line, Section, Key, Value)) continue;
+			auto Known = OptionSections.find(Key);
+			if (Known != OptionSections.end() && Known->second == Section) PresentKeys.insert(Key);
 		}
-		// Keys the file does not have yet, such as ones a newer WSE2 reads.
+
+		// Keys the file does not have yet, such as ones a newer WSE2 reads, by the section they belong in.
+		std::map<std::string, std::vector<std::string>> MissingLines;
 		for (const auto& Pair : Options) {
-			if (WrittenKeys.find(Pair.first) == WrittenKeys.end()) OutputFile_rgl_config << Pair.first << '=' << Pair.second << std::endl;
+			if (PresentKeys.find(Pair.first) == PresentKeys.end()) MissingLines[OptionSections.at(Pair.first)].push_back(Pair.first + '=' + Pair.second);
+		}
+
+		Section.clear();
+		for (const std::string& FileLine : Lines)
+		{
+			if (ParseLine(FileLine, Section, Key, Value)) {
+				OutputFile_rgl_config << FileLine << std::endl;
+				auto Missing = MissingLines.find(Section);
+				if (Missing != MissingLines.end()) {
+					for (const std::string& MissingLine : Missing->second) OutputFile_rgl_config << MissingLine << std::endl;
+					MissingLines.erase(Missing);
+				}
+				continue;
+			}
+			auto Known = OptionSections.find(Key);
+			if (Known != OptionSections.end()) {
+				// Earlier launchers added missing keys at the end of the file, under whatever section was last.
+				if (Known->second != Section) continue;
+				auto Pair = Options.find(Key);
+				if (Pair != Options.end() && Pair->second != Value) {
+					OutputFile_rgl_config << Key << '=' << Pair->second << std::endl;
+					continue;
+				}
+			}
+			OutputFile_rgl_config << FileLine << std::endl;
+		}
+		for (const auto& Missing : MissingLines) {
+			OutputFile_rgl_config << '[' << Missing.first << ']' << std::endl;
+			for (const std::string& MissingLine : Missing.second) OutputFile_rgl_config << MissingLine << std::endl;
 		}
 		File_rgl_config.close();
 		OutputFile_rgl_config.close();
